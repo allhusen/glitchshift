@@ -61,7 +61,7 @@ h3 { font-size: 20px; line-height: 1.25; letter-spacing: -.02em }
 .scanned h1 { font-size: clamp(26px, 3vw, 38px) }
 .scanned .scan-controls { margin-top: 10px }
 #record-help, #record-note:not(:empty) { margin-top: 6px }
-.hero-copy:has(#record-start[hidden]) #record-help { display: none }
+.hero-copy:has(#record-stop:not([hidden])) :is(#record-help, #connect, #reader-mode) { display: none }
 .scan-controls select { width: auto; font-size: 13px }
 .side-panels { display: grid; gap: 16px; min-width: 0 }
 .monitor-list { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 14px }

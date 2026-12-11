@@ -18,6 +18,7 @@ const bleReader = new BluetoothReader(navigator.bluetooth, storage);
 const modeKey = "glitchshift-odb.reader-mode";
 let owner = newCar(), exampleCar = null, demo = false, busy = false;
 let localBridge = false, recordingControl, currentRecording;
+let exitDemoOnStop = false;
 const active = () => demo ? exampleCar : owner;
 function node(tag, value, cls) {
   const el = document.createElement(tag);
@@ -220,8 +221,7 @@ function render() {
   $("demo").hidden = demo;
   $("adapter-help").hidden = $("reader-mode").hidden = demo;
   $("connect").textContent = demo ? "Run demo scan" : "Scan vehicle";
-  $("record-start").textContent = demo ? "Record demo data" : "Record live data";
-  $("record-help").hidden = demo;
+  $("record-start").textContent = demo ? "Record demo data" : "Record without scanning";
   $("alert-editor").hidden = $("service-editor").hidden = demo;
   for (const id of ["alert-editor", "service-editor", "profile-editor"]) $(id).open = false;
   $("profile-editor").hidden = demo;
@@ -272,6 +272,7 @@ function lockScan(locked) {
   for (const id of ["profile-form", "alert-form", "service-form"]) {
     for (const field of $(id).elements) field.disabled = locked;
   }
+  if (!locked && exitDemoOnStop) leaveDemo();
 }
 async function requestWifiScan({ year, make, model, knownVin, knownVehicle }) {
   const response = await fetch("/api/wifi-scan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ year, make, model, knownVin, knownVehicle }) });
@@ -318,18 +319,21 @@ async function wifiRecord({ year, make, model }, signal, onSample) {
     return true;
   } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
 }
-async function runRecording(pair = false) {
-  if (busy) return;
-  lockScan(true);
+async function runRecording(pair = false, connected = null) {
+  if (!connected) {
+    if (busy) return;
+    lockScan(true);
+  }
   $("record-pair").hidden = $("pair").hidden = $("record-start").hidden = true;
   $("record-stop").hidden = $("record-mark").hidden = false;
   $("record-stop").disabled = false;
   $("record-mark").disabled = true;
+  if (demo) $("back").disabled = false;
   const profile = active().profile;
   const control = recordingControl = new AbortController();
   const session = currentRecording = recordingSession(profile, demo ? "demo" : "vehicle");
   const ble = !pair && $("reader-mode").value === "ble";
-  let reason, connection = demo ? "demo" : ble ? "ble" : "usb";
+  let reason, connection = connected?.connection ?? (demo ? "demo" : ble ? "ble" : "usb");
   const progress = message => { $("record-note").textContent = message; };
   const onSample = async sample => {
     await session.append(sample);
@@ -340,15 +344,18 @@ async function runRecording(pair = false) {
     connection = "wifi";
     return wifiRecord(p,control.signal,onSample);
   };
-  progress(demo ? "Starting demo recording…" : "Connecting to the reader…");
+  progress(demo ? "Starting demo recording…" : connected ? "Starting live recording…" : "Connecting to the reader…");
   try {
-    if (demo) await operation(liveDemo());
+    if (connected?.link) await operation(connected.link);
+    else if (connected?.connection === "wifi") {
+      if (!await wifi(profile)) throw Error("Wi-Fi reader disconnected.");
+    } else if (demo) await operation(liveDemo());
     else if (ble) await bleReader.scan(profile,progress,false,operation);
     else await connectVehicle({ serial: navigator.serial, wifi: localBridge && wifi, progress, profile, pair, operation });
   } catch (error) {
     if (!control.signal.aborted) {
-      reason = error.message;
-      $("record-pair").hidden = ble || !navigator.serial || !(pair || error instanceof MissingAdapter);
+      reason = connected ? "Recording stopped. " + error.message : error.message;
+      if (!connected) $("record-pair").hidden = ble || !navigator.serial || !(pair || error instanceof MissingAdapter);
     }
   } finally {
     try { await session.finish(reason,connection); }
@@ -356,7 +363,7 @@ async function runRecording(pair = false) {
       recordingControl = currentRecording = null;
       $("record-stop").hidden = $("record-mark").hidden = true;
       $("record-start").hidden = false;
-      lockScan(false);
+      if (!connected) lockScan(false);
     }
   }
 }
@@ -401,24 +408,39 @@ async function runScan(pair = false, chooseBle = false) {
   if (demo) return runDemo();
   $("record-pair").hidden = true;
   const profile = { ...owner.profile, knownVin: owner.vin, knownVehicle: owner.report?.identity?.vehicle };
-  const operation = (link, p, progress) => scan(link, p, progress, resolveVin);
   lockScan(true);
   $("pair").hidden = true;
   $("failed-raw").hidden = true;
   const ble = !pair && ($("reader-mode").value === "ble" || chooseBle);
   const progress = message => { $("scan-note").textContent = message; };
   progress("Looking for your adapter…");
-  try {
-    const { report, connection } = ble ? await bleReader.scan(profile, progress, chooseBle, operation)
-      : await connectVehicle({ serial: navigator.serial, wifi: localBridge && wifiScan, progress, pair, profile, operation });
+  async function showAndRecord(report, connection, link) {
     owner = carForScan(storage, owner, report.identity);
     owner.report = { ...report, source: "vehicle", connection };
     saveOwner();
     render();
     $("findings-title").focus({ preventScroll: true });
     $("findings-title").scrollIntoView({ block: "nearest" });
-    progress((report.readiness?.warning || (report.kind === "zev" && report.controllers?.reason) || report.controllers?.modules.some(m => m.state !== "read") || report.results.some(g => g.warning) ? "Partial scan." : "Scan complete.") +
-      (connection === "wifi" ? " You can rejoin your usual Wi-Fi for online research." : ""));
+    progress(report.readiness?.warning || (report.kind === "zev" && report.controllers?.reason) || report.controllers?.modules.some(m => m.state !== "read") || report.results.some(g => g.warning) ? "Partial scan." : "Scan complete.");
+    if (isPropulsionReport(report)) {
+      $("record-note").textContent = "Live recording unavailable. The vehicle did not report supported engine sensors.";
+    } else if (link?.failed) {
+      $("record-note").textContent = "Reader disconnected before live recording could start.";
+    } else {
+      await runRecording(false, { connection, link });
+    }
+  }
+  const operation = async (link, p) => {
+    const report = await scan(link, p, progress, resolveVin);
+    await showAndRecord(report, ble ? "ble" : "usb", link);
+    return report;
+  };
+  try {
+    if (ble) await bleReader.scan(profile, progress, chooseBle, operation);
+    else {
+      const result = await connectVehicle({ serial: navigator.serial, wifi: localBridge && wifiScan, progress, pair, profile, operation });
+      if (result.connection === "wifi") await showAndRecord(result.report, "wifi");
+    }
   } catch (error) {
     $("pair").hidden = ble || !navigator.serial || !(pair || error instanceof MissingAdapter);
     if (error.raw?.length) {
@@ -462,15 +484,24 @@ async function runDemo() {
     $("scan-note").textContent = entering ? "" : "Demo scan complete.";
     $("pair").hidden = true;
     render();
+    const recording = runRecording(false, { connection: "demo", link: liveDemo() });
+    if (entering) $("back").focus();
+    await recording;
   } finally { lockScan(false); }
-  if (entering) $("back").focus();
 }
 $("demo").addEventListener("click", runDemo);
-$("back").addEventListener("click", () => {
+function leaveDemo() {
+  exitDemoOnStop = false;
   demo = false;
   $("scan-note").textContent = "";
   render();
   $("demo").focus();
+}
+$("back").addEventListener("click", () => {
+  if (!recordingControl) return leaveDemo();
+  exitDemoOnStop = true;
+  $("back").disabled = true;
+  recordingControl.abort();
 });
 $("alert-form").addEventListener("submit", e => {
   e.preventDefault();

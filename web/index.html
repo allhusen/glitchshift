@@ -29,13 +29,12 @@
         <p id="status-title">Loading vehicle…</p>
         <p id="last-scan" class="muted small" hidden></p>
         <div class="scan-controls">
-          <button id="connect" disabled>Scan vehicle</button>
+          <button id="connect" aria-describedby="record-help" disabled>Scan vehicle</button>
           <select id="reader-mode" aria-label="Reader connection" disabled><option value="ble">Bluetooth LE</option><option value="auto">USB / Wi-Fi</option></select>
-          <button id="record-start" class="secondary" aria-describedby="record-help" disabled>Record live data</button>
           <button id="record-stop" hidden>Stop recording</button>
           <button id="record-mark" class="secondary" hidden>Mark a warning</button>
         </div>
-        <p id="record-help" class="small">Each scan saves a snapshot. Record live data to follow a symptom over time.</p>
+        <p id="record-help" class="small">Live data records after the scan until you stop or disconnect.</p>
         <p id="record-note" class="small"></p>
         <button id="record-pair" class="secondary" hidden>Choose USB reader</button>
       </div>
@@ -114,6 +113,7 @@
 
     <details id="vehicle-tools" class="tools">
       <summary>Vehicle tools &amp; guides</summary>
+      <button id="record-start" class="secondary" disabled>Record without scanning</button>
       <details id="profile-editor">
         <summary>Vehicle details</summary>
         <p>Scan vehicle reads the VIN. A first lookup sends a partial VIN to NHTSA for the year, make and model.</p>

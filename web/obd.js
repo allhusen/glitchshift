@@ -112,8 +112,11 @@ export async function scan(adapter, profile, progress = () => {}, resolveVin = l
   }
 }
 
-export async function initialize(link, { scanControllers = false } = {}) {
-  const ask = async cmd => lines(await link.command(cmd), cmd);
+export async function initialize(link, { scanControllers = false, signal } = {}) {
+  const ask = async cmd => {
+    signal?.throwIfAborted();
+    return lines(await link.command(cmd), cmd);
+  };
   const ok = async cmd => {
     if (!(await ask(cmd)).includes("OK")) throw Error("Adapter rejected " + cmd);
   };

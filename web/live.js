@@ -20,14 +20,17 @@ function waitForSample(ms, signal) {
   });
 }
 
-async function pollCodes(link, protocol, previous, sample) {
+async function pollCodes(link, protocol, previous, sample, signal) {
+  let answered = false;
   for (const [cmd,status] of [["03","Stored"],["07","Pending"]]) {
+    if (signal.aborted) break;
     try {
       const replies = packets(await link.command(cmd), cmd, protocol);
       const current = new Map();
       for (const packet of replies) {
         const group = decodeCodePackets([packet],cmd,protocol >= 6);
         if (group.warning) { sample.warnings.push(group.warning); continue; }
+        answered = true;
         if (!current.has(packet.ecu)) current.set(packet.ecu,new Set());
         for (const { code } of group.codes) current.get(packet.ecu).add(code);
       }
@@ -43,16 +46,19 @@ async function pollCodes(link, protocol, previous, sample) {
       sample.warnings.push(status + " codes unavailable");
     }
   }
+  return answered;
 }
 
 export async function recordLive(link, { signal, onSample, interval = 1000, faultInterval = 5000 }) {
   if (signal.aborted) return;
-  const { protocol, maps } = await initialize(link);
+  const { protocol, maps } = await initialize(link, { signal });
   const ids = new Set(maps.flatMap(map => supportedIds(map,0)));
   const available = signals.filter(s => ids.has(s.pid));
   if (!available.length) throw Error("The vehicle did not advertise any of the supported live signals.");
   const previous = new Map();
-  let nextFaultCheck = 0;
+  let nextFaultCheck = 0, silentCycles = 0;
+  // A USB-powered reader can stay connected after its vehicle plug is removed.
+  const silenceLimit = 5;
   while (!signal.aborted) {
     const sample = { time: Date.now(), readings: [], events: [], warnings: [] };
     let failure;
@@ -70,12 +76,16 @@ export async function recordLive(link, { signal, onSample, interval = 1000, faul
         if (link.failed) { failure = e; break; }
       }
     }
-    if (!failure && !signal.aborted && Date.now() >= nextFaultCheck) {
-      try { await pollCodes(link,protocol,previous,sample); } catch (e) { failure = e; }
+    silentCycles = sample.readings.length ? 0 : silentCycles + 1;
+    if (!failure && !signal.aborted && (Date.now() >= nextFaultCheck || silentCycles >= silenceLimit)) {
+      try {
+        if (await pollCodes(link,protocol,previous,sample,signal)) silentCycles = 0;
+      } catch (e) { failure = e; }
       nextFaultCheck = Date.now() + faultInterval;
     }
     if (sample.readings.length || sample.events.length || sample.warnings.length) await onSample(sample);
     if (failure) throw failure;
+    if (!signal.aborted && silentCycles >= silenceLimit) throw Error("The vehicle stopped responding to the reader.");
     await waitForSample(Math.max(0, interval - (Date.now()-sample.time)),signal);
   }
 }

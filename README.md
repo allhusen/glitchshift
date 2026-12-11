@@ -45,9 +45,11 @@ Scan while parked with a compatible diagnostic adapter. Glitchshift requests dia
 
 ## Live recording
 
-A scan saves the latest report, raw replies and any available freeze-frame readings in the browser. Choose **Record live data** before an intermittent symptom occurs to capture a sensor timeline. The app samples supported engine speed, vehicle speed, coolant, engine load, throttle and bank 1 fuel trims. It targets one sample cycle per second and checks stored and pending codes roughly every five seconds. Timing depends on the reader and vehicle.
+**Scan vehicle** saves the report and any freeze-frame readings, then starts recording supported live data. Keep the tab open and the computer awake. Select **Stop recording** or disconnect the adapter to end the session. Samples are saved as they arrive in this browser. Recording uses local storage and power and has no subscription or AI fees.
 
-A fault marked **At first check** was already present in the first successful reply. **First observed** marks a later observation. A passenger can select **Mark a warning** to add a dashboard event. Jump to a marker, scrub the timeline, or export the recording as JSON. History stays in the browser. Exports for identified vehicles can contain the VIN.
+The app samples supported engine speed, vehicle speed, coolant, engine load, throttle and bank 1 fuel trims. It targets one sample cycle per second and checks stored and pending emissions codes roughly every five seconds. Manufacturer-specific transmission codes are read during the scan. Timing depends on the reader and vehicle.
+
+A fault marked **At first check** was already present in the first successful reply. **First observed** marks a later observation. If a dash warning returns, a passenger can select **Mark a warning** to timestamp it alongside the sensor readings. Jump to a marker, scrub the timeline, or export the recording as JSON. History stays in the browser. Exports for identified vehicles can contain the VIN.
 
 ## Fault research
 

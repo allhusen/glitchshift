@@ -79,6 +79,28 @@ test("disconnect returns partial samples and stops polling", async () => {
   assert.ok(captured[0].warnings.length);
 });
 
+test("a powered reader stops recording when the vehicle stops answering", async () => {
+  const demo = liveDemo(), samples = [];
+  let cycles = 0;
+  const link = { command(cmd) {
+    if (cmd === "010C") cycles++;
+    return cycles > 1 ? "NO DATA" : demo.command(cmd);
+  } };
+  await assert.rejects(recordLive(link, {
+    signal: AbortSignal.timeout(2000), interval: 0, onSample: s => samples.push(s)
+  }), /vehicle stopped responding/);
+  assert.ok(samples[0].readings.length);
+  assert.equal(samples.length, 6);
+  assert.ok(samples.at(-1).warnings.length);
+});
+
+test("stopping during setup prevents any further reader commands", async () => {
+  const control = new AbortController(), calls = [];
+  const link = { command(cmd) { calls.push(cmd); control.abort(); return "ELM327"; } };
+  await assert.rejects(recordLive(link, { signal: control.signal, onSample: assert.fail }), { name: "AbortError" });
+  assert.deepEqual(calls, ["ATZ"]);
+});
+
 test("a generic scan discovers advertised Mode 06 pages and decodes a multi-frame catalyst result", async () => {
   const report = await scan(demoLink, { year:"2014", make:"Toyota", model:"Camry" });
   assert.equal(report.mode06.state, "read");
