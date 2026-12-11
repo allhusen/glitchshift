@@ -56,6 +56,12 @@ h3 { font-size: 20px; line-height: 1.25; letter-spacing: -.02em }
 .intro[data-alert="true"] #status-title { color: var(--yellow) }
 #last-scan { margin-top: 3px }
 .scan-controls { margin-top: 19px; display: flex; flex-wrap: wrap; gap: 8px }
+#connect { min-height: 46px; padding-inline: 24px; font-size: 17px }
+.scanned { margin-bottom: 10px; padding-block: 16px }
+.scanned h1 { font-size: clamp(26px, 3vw, 38px) }
+.scanned .scan-controls { margin-top: 10px }
+#record-help, #record-note:not(:empty) { margin-top: 6px }
+.hero-copy:has(#record-start[hidden]) #record-help { display: none }
 .scan-controls select { width: auto; font-size: 13px }
 .side-panels { display: grid; gap: 16px; min-width: 0 }
 .monitor-list { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 14px }
@@ -81,6 +87,11 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 32rem; overflo
 .empty { margin: 5px 0 15px }
 .code-tag { background: var(--yellow); color: var(--ink); padding: 1px 6px; font-size: 13px; font-weight: 800 }
 .fault-card:first-child { border-top: 0; padding-top: 0 }
+.alert-panel:has(.fault-card) > h2 { font: 650 13px var(--mono); color: var(--sub); margin-bottom: 8px }
+.fault-card:first-child h3 { font-size: clamp(25px, 3.4vw, 34px); line-height: 1.12 }
+.fault-meta { flex-wrap: wrap; gap: 5px 9px }
+.fault-card .next-step, .scan-gap { margin: 12px 0; border-left: 2px solid var(--yellow); padding-left: 12px }
+.next-step strong { display: block; color: var(--yellow); font-size: 14px }
 .fault-meta .origin { font-size: 12px }
 .costs { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; max-width: 34em; margin-top: 12px }
 .costs dt, .costs dd { font-size: 14px }
@@ -129,6 +140,7 @@ a { color: var(--yellow); text-underline-offset: 3px }
 .coverage { font: 13px/1.6 var(--mono); padding: 4px 0; overflow-wrap: anywhere }
 #save { margin-top: 10px }
 .recorder { margin-top: 16px }
+.recorder:has(#session-list[hidden]):has(#record-review[hidden]) { display: none }
 .recorder h2 { margin-bottom: 5px }
 .record-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 }
 .record-controls select { width: auto; max-width: 100% }

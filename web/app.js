@@ -92,6 +92,7 @@ function addAction(parent, title, fn) {
 function showAlerts(car, faults) {
   const list = $("alerts");
   list.replaceChildren();
+  for (const fault of faults) list.append(faultCard(fault, car.profile, $("online")));
   for (const [index, message] of car.alerts.entries()) {
     const row = node("article", "", "alert owner-alert");
     row.append(node("span", demo ? "Example warning" : "Reported by you", "origin"), node("h3", message));
@@ -102,12 +103,27 @@ function showAlerts(car, faults) {
     });
     list.append(row);
   }
-  for (const fault of faults) list.append(faultCard(fault, car.profile, $("online")));
-  for (const line of controllerCoverage(car.report?.controllers)) list.append(node("p", line, "small"));
+  const modules = car.report?.controllers?.modules || [];
+  const unread = modules.filter(m => m.state !== "read");
+  if (unread.length) {
+    const systems = [...new Set(unread.map(m => m.role === "Profiled controller" ? "Controller " + m.ecu : m.role))];
+    list.append(node("p", systems.join(", ") + " check incomplete. If the warning persists, request a scan of that system.", "scan-gap"));
+  } else if (car.report?.controllers?.reason) {
+    list.append(node("p", car.report.controllers.reason, "scan-gap"));
+  }
   if (!car.report && !car.alerts.length) list.append(node("p", "No warnings recorded.", "empty"));
-  if (car.report && !isPropulsionReport(car.report) && !faults.length) list.append(node("p", car.report.results.some(g => g.warning)
-    ? "Partial scan. Open Raw scan data for coverage."
-    : "No emissions codes at last scan.", "empty"));
+  if (car.report && !faults.length) {
+    if (isPropulsionReport(car.report)) {
+      if (modules.some(m => m.state === "read")) list.append(node("p", "No faults reported by the propulsion controllers read.", "empty"));
+    } else {
+      list.append(node("p", !car.report.results.length || car.report.results.some(g => g.warning)
+        ? "Emissions check incomplete. Check the reader connection and scan again."
+        : "No emissions codes reported.", "empty"));
+    }
+  }
+  if (car.report && !faults.length && car.alerts.length) {
+    list.append(node("p", "The recorded dash warning is still unexplained. Follow the dash instructions and share this scan if the warning persists.", "next-step"));
+  }
 }
 function serviceFields() {
   const fields = $("service-form").elements;
@@ -195,6 +211,8 @@ function render() {
   $("profile-label").hidden = !label.length;
   $("retry-vin").hidden = demo || identity?.state !== "read";
   $("status-title").textContent = statusSummary(car);
+  $("findings-title").textContent = report ? "Scan findings" : "Dashboard warnings";
+  document.querySelector(".intro").classList.toggle("scanned", Boolean(report));
   document.querySelector(".intro").dataset.alert = String(car.alerts.length > 0 || faults.length > 0);
   $("last-scan").hidden = !report && !car.alerts.length;
   $("last-scan").textContent = report ? (demo ? "Example scan · " : "Last scan · ") + new Date(report.time).toLocaleString() : "No vehicle scan yet";
@@ -202,7 +220,8 @@ function render() {
   $("demo").hidden = demo;
   $("adapter-help").hidden = $("reader-mode").hidden = demo;
   $("connect").textContent = demo ? "Run demo scan" : "Scan vehicle";
-  $("record-start").textContent = demo ? "Start demo recording" : "Start recording";
+  $("record-start").textContent = demo ? "Record demo data" : "Record live data";
+  $("record-help").hidden = demo;
   $("alert-editor").hidden = $("service-editor").hidden = demo;
   for (const id of ["alert-editor", "service-editor", "profile-editor"]) $(id).open = false;
   $("profile-editor").hidden = demo;
@@ -232,6 +251,7 @@ function render() {
     const transports = { usb: "USB", wifi: "Wi-Fi", ble: "Bluetooth LE" };
     $("scan-meta").textContent = [demo ? "Example" : transports[report.connection], report.adapter, report.protocol, identity?.vin && "VIN " + identity.vin].filter(Boolean).join(" · ");
     $("raw-log").textContent = rawLog(report.raw);
+    for (const line of controllerCoverage(report.controllers)) $("coverage").append(node("p", line, "small"));
     for (const m of report.controllers?.modules ?? []) {
       const row = node("div", m.role + " · ECU " + m.ecu + " · ", "coverage");
       if (m.via === "zev") row.append("Regulated UDS responder");
@@ -395,6 +415,8 @@ async function runScan(pair = false, chooseBle = false) {
     owner.report = { ...report, source: "vehicle", connection };
     saveOwner();
     render();
+    $("findings-title").focus({ preventScroll: true });
+    $("findings-title").scrollIntoView({ block: "nearest" });
     progress((report.readiness?.warning || (report.kind === "zev" && report.controllers?.reason) || report.controllers?.modules.some(m => m.state !== "read") || report.results.some(g => g.warning) ? "Partial scan." : "Scan complete.") +
       (connection === "wifi" ? " You can rejoin your usual Wi-Fi for online research." : ""));
   } catch (error) {

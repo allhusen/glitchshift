@@ -86,11 +86,15 @@ function researchForm(fault, profile, online) {
 export function faultCard(fault, profile, online) {
   const card = element("article", "", "alert fault-card");
   const ref = fault.event && fault.event.format !== 0 ? null : reference(fault.code);
-  const title = element("h3", ref?.title || "Definition unavailable");
+  const system = fault.role;
+  const title = element("h3", ref?.title || (system && system !== "Profiled controller" ? system + " fault reported" : "Fault code reported"));
   const code = element("span", fault.fullCode || fault.code, "code-tag");
   const header = element("div", "", "fault-meta");
-  header.append(code, element("span", [fault.role, ...fault.statuses.slice(0, 2)].filter(Boolean).join(" · "), "origin"));
-  card.append(header, title, element("p", ref?.detail || "Check the service information for this vehicle and control unit."));
+  header.append(code, element("span", [fault.role, fault.ecu && "ECU " + fault.ecu, ...fault.statuses.slice(0, 2)].filter(Boolean).join(" · "), "origin"));
+  const next = element("p", "", "next-step");
+  next.append(element("strong", "Next step"), document.createTextNode(ref?.detail ||
+    "Definition unavailable. Ask a workshop to look up the full code for this vehicle and control unit."));
+  card.append(title, header, next);
   if (fault.statuses.includes("Permanent")) card.append(element("p", "A permanent code may remain while the car verifies a repair.", "small"));
 
   const details = element("details", "", "evidence");
@@ -101,12 +105,11 @@ export function faultCard(fault, profile, online) {
     details.append(element("p", "Controller event 0x" + fault.event.raw + " · " + fault.statuses.join(" · ")));
     if (fault.emissionsStatuses) details.append(element("p", "Emissions scan · " + fault.emissionsStatuses.join(" · ")));
   }
-  if (fault.ecu) details.append(element("p", "Control unit " + fault.ecu));
   if (fault.frame) {
     const { rpm, speedKmh, coolantC } = fault.frame;
     const readings = [rpm != null && rpm + " rpm", speedKmh != null && speedKmh + " km/h",
       coolantC != null && coolantC + " °C coolant"].filter(Boolean);
-    if (readings.length) details.append(element("p", "At the fault · " + readings.join(" · ")));
+    if (readings.length) card.append(element("p", "When this code was stored · " + readings.join(" · "), "small"));
   }
   if (online.dataset.research === "available") card.append(researchForm(fault, profile, online));
   if (details.childElementCount > 1) card.append(details);

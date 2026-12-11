@@ -31,24 +31,30 @@
         <div class="scan-controls">
           <button id="connect" disabled>Scan vehicle</button>
           <select id="reader-mode" aria-label="Reader connection" disabled><option value="ble">Bluetooth LE</option><option value="auto">USB / Wi-Fi</option></select>
+          <button id="record-start" class="secondary" aria-describedby="record-help" disabled>Record live data</button>
+          <button id="record-stop" hidden>Stop recording</button>
+          <button id="record-mark" class="secondary" hidden>Mark a warning</button>
         </div>
+        <p id="record-help" class="small">Each scan saves a snapshot. Record live data to follow a symptom over time.</p>
+        <p id="record-note" class="small"></p>
+        <button id="record-pair" class="secondary" hidden>Choose USB reader</button>
       </div>
     </section>
     <div id="scan-note" role="status"></div>
     <details id="failed-raw" hidden><summary>Failed scan data</summary><pre></pre></details>
     <button id="pair" class="secondary" hidden>Choose USB reader</button>
     <p id="storage-note" hidden role="status"></p>
-    <details id="scan-details" hidden>
-      <summary>Raw scan data</summary>
-      <p id="scan-meta"></p><div id="coverage"></div>
-      <pre id="raw-log" tabindex="0" aria-label="Adapter command and response log"></pre>
-      <button id="save" class="secondary">Save scan report</button>
-    </details>
 
     <div class="layout">
-      <section class="card alert-panel">
-        <h2>Current alerts</h2>
+      <section class="card alert-panel" aria-labelledby="findings-title">
+        <h2 id="findings-title" tabindex="-1">Dashboard warnings</h2>
         <div id="alerts"></div>
+        <details id="scan-details" hidden>
+          <summary>Raw scan data</summary>
+          <p id="scan-meta"></p><div id="coverage"></div>
+          <pre id="raw-log" tabindex="0" aria-label="Adapter command and response log"></pre>
+          <button id="save" class="secondary">Save scan report</button>
+        </details>
         <details id="alert-editor">
           <summary>Add warning</summary>
           <form id="alert-form">
@@ -86,16 +92,10 @@
     </div>
 
     <section class="card recorder" aria-labelledby="record-heading">
-      <h2 id="record-heading">Live recording</h2>
-      <p class="muted">Start before a warning appears to capture the readings around it.</p>
+      <h2 id="record-heading">Recorded sensor data</h2>
       <div class="record-controls">
-        <button id="record-start" disabled>Start recording</button>
-        <button id="record-pair" class="secondary" hidden>Choose USB reader</button>
-        <button id="record-stop" hidden>Stop recording</button>
-        <button id="record-mark" class="secondary" hidden>Mark a warning</button>
         <select id="session-list" aria-label="Saved recordings" hidden></select>
       </div>
-      <p id="record-note" class="small"></p>
       <div id="record-review" hidden>
         <button id="record-fault" class="action-link" hidden></button>
         <div class="record-controls">
