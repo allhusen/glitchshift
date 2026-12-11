@@ -30,7 +30,13 @@ export async function scanUsb(port, progress, profile, operation = scan) {
 export async function connectVehicle({ serial, wifi, progress, profile, pair = false, operation = scan }) {
   if (pair) {
     // requestPort must run from the click gesture. Never defer this to a network callback.
-    const port = await serial.requestPort();
+    let port;
+    try {
+      port = await serial.requestPort();
+    } catch (error) {
+      if (error.name === "NotFoundError") throw new DOMException("No USB reader selected. Plug in your OBD-II adapter and try again.", "NotFoundError");
+      throw error;
+    }
     return { report: await scanUsb(port, progress, profile, operation), connection: "usb" };
   }
   const ports = serial ? (await serial.getPorts().catch(() => [])).filter(p => p.connected !== false) : [];
@@ -49,5 +55,5 @@ export async function connectVehicle({ serial, wifi, progress, profile, pair = f
   }
   if (ports.length > 1) throw new MissingAdapter("Several USB devices have permission. Choose the reader connected to this vehicle.");
   const usbHelp = serial ? "For USB, choose your reader below." : "For USB, use desktop Chrome or Edge.";
-  throw new MissingAdapter(usbProblem + (wifi ? "For Wi-Fi, join WiFi_OBDII on this computer and scan again. " : "") + usbHelp);
+  throw new MissingAdapter(usbProblem + (wifi ? "For Wi-Fi, join your adapter’s network and scan again. " : "") + usbHelp);
 }

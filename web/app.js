@@ -328,7 +328,7 @@ async function runRecording(pair = false) {
     else await connectVehicle({ serial: navigator.serial, wifi: localBridge && wifi, progress, profile, pair, operation });
   } catch (error) {
     if (!control.signal.aborted) {
-      reason = error.name === "NotFoundError" ? "Reader selection cancelled." : error.message;
+      reason = error.message;
       $("record-pair").hidden = ble || !navigator.serial || !(pair || error instanceof MissingAdapter);
     }
   } finally {
@@ -404,7 +404,7 @@ async function runScan(pair = false, chooseBle = false) {
       $("failed-raw").hidden = false;
       $("failed-raw").querySelector("pre").textContent = rawLog(error.raw);
     }
-    progress(error.name === "NotFoundError" ? (ble ? "Veepeak unavailable or selection cancelled. Check reader power and try again." : "USB selection cancelled.") : error.message);
+    progress(error.message);
   } finally { lockScan(false); }
 }
 $("connect").addEventListener("click", () => runScan());

@@ -78,9 +78,27 @@ test("write-without-response reads emissions diagnostics", async () => {
   assert.ok(audit.includes("0101"));
 });
 
-test("Bluetooth cancellation, disconnect and unidentified readers do not fabricate scan results", async () => {
+test("an empty Bluetooth selection prompts for an adapter without assuming a brand or cause", async () => {
   const cancelled = new BluetoothReader({ requestDevice: async () => { throw new DOMException("Cancelled", "NotFoundError"); } });
-  await assert.rejects(cancelled.scan(vehicle, () => {}), { name: "NotFoundError" });
+  const progress = [];
+  await assert.rejects(cancelled.scan(vehicle, message => progress.push(message)), {
+    name: "NotFoundError", message: "No Bluetooth reader selected. Plug in your OBD-II adapter and try again."
+  });
+  assert.deepEqual(progress, ["Choose a Bluetooth OBD-II reader."]);
+  assert.equal(cancelled.device, undefined);
+});
+
+test("a selected reader reports connection and compatibility failures at the corresponding stage", async () => {
+  for (const [method, expected] of [["connect", /could not reach the selected Bluetooth reader/i],
+    ["getPrimaryService", /lacks a compatible Bluetooth LE data channel/i]]) {
+    const { device } = veepeak();
+    device.gatt[method] = async () => { throw new DOMException("Missing", "NotFoundError"); };
+    const reader = new BluetoothReader({ requestDevice: async () => device });
+    await assert.rejects(reader.scan(vehicle, () => {}), expected);
+  }
+});
+
+test("Bluetooth disconnects and unidentified readers do not fabricate scan results", async () => {
   for (const options of [{ drop: "0100" }, { replies: { ATI: "unknown", ATDPN: "?" } }]) {
     const { device, audit } = veepeak(options);
     const reader = new BluetoothReader({ requestDevice: async () => device });

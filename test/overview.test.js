@@ -43,6 +43,17 @@ test("a confirmed adapter preserves the vehicle error without retrying another v
   await assert.rejects(connectVehicle({ progress() {}, serial: { getPorts: async () => [port] }, wifi: assert.fail }), /No OBD-II response/);
 });
 
+test("USB picker guidance applies only when no port was selected", async () => {
+  const missing = new DOMException("Missing", "NotFoundError");
+  const serial = { async requestPort() { throw missing; } };
+  const options = { serial, pair: true, progress() {} };
+  await assert.rejects(connectVehicle(options), {
+    name: "NotFoundError", message: "No USB reader selected. Plug in your OBD-II adapter and try again."
+  });
+  serial.requestPort = async () => fakeReader(115200, []);
+  await assert.rejects(connectVehicle({ ...options, operation() { throw missing; } }), error => error === missing);
+});
+
 test("Wi-Fi works without browser serial support, and multiple USB readers require explicit selection", async () => {
   const report = await scan(demoLink);
   assert.deepEqual(await connectVehicle({ wifi: async () => report, progress() {} }), { connection: "wifi", report });

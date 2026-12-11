@@ -2,6 +2,7 @@ import { scan, SerialLink } from "./obd.js";
 
 // OBDCheck BLE serial service: FFF1 carries replies and FFF2 accepts ELM commands.
 const serviceId = 0xfff0;
+const unsupportedChannel = "The selected reader lacks a compatible Bluetooth LE data channel. Choose another reader.";
 const chooser = {
   filters: [{ namePrefix: "VEEPEAK" }, { namePrefix: "Veepeak" }, { services: [serviceId] }],
   optionalServices: [serviceId]
@@ -20,19 +21,22 @@ async function scanDevice(device, profile, progress, operation) {
     if (bytes.includes(62)) waiting = false; // ELM prompt '>'
   };
   async function open() {
-    const server = await gatt.connect();
+    const server = await gatt.connect().catch(error => {
+      if (error.name === "NotFoundError") throw Error("Could not reach the selected Bluetooth reader. Check that it’s plugged in and nearby.");
+      throw error;
+    });
     if (closed) return;
     try {
       const service = await server.getPrimaryService(serviceId);
       rx = await service.getCharacteristic(0xfff1);
       tx = await service.getCharacteristic(0xfff2);
     } catch (error) {
-      if (error.name === "NotFoundError") throw Error("The selected reader lacks the Veepeak BLE data channel. Choose another reader in Connect an adapter.");
+      if (error.name === "NotFoundError") throw Error(unsupportedChannel);
       throw error;
     }
     if (closed) return;
     if (!(rx.properties.notify || rx.properties.indicate) || !(tx.properties.write || tx.properties.writeWithoutResponse)) {
-      throw Error("This reader does not expose the Veepeak Bluetooth LE data channel.");
+      throw Error(unsupportedChannel);
     }
     rx.addEventListener("characteristicvaluechanged", receive);
     await rx.startNotifications();
@@ -83,11 +87,15 @@ export class BluetoothReader {
   async scan(profile, progress, choose = false, operation = scan) {
     if (!this.bluetooth?.requestDevice) throw Error("For Bluetooth LE, open Glitchshift in desktop Chrome or Edge.");
     if (choose || !this.device) {
-      progress("Select your Veepeak Bluetooth reader.");
+      progress("Choose a Bluetooth OBD-II reader.");
       // Called directly from Scan vehicle while the browser click gesture is active.
-      const selected = await this.bluetooth.requestDevice(chooser);
-      this.device = selected;
-      try { this.storage?.setItem("glitchshift-odb.ble-device", selected.id); } catch { /* Session only. */ }
+      try {
+        this.device = await this.bluetooth.requestDevice(chooser);
+      } catch (error) {
+        if (error.name === "NotFoundError") throw new DOMException("No Bluetooth reader selected. Plug in your OBD-II adapter and try again.", "NotFoundError");
+        throw error;
+      }
+      try { this.storage?.setItem("glitchshift-odb.ble-device", this.device.id); } catch { /* Session only. */ }
     }
     return { report: await scanDevice(this.device, profile, progress, operation), connection: "ble" };
   }
