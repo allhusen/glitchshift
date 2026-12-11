@@ -25,7 +25,13 @@ Open [the local dashboard](http://127.0.0.1:8765/) in desktop Chrome. Connect an
 - Readiness status, the commanded check-engine light, and the latest Mode 06 test values and limits. Results outside the controller's limits appear first. The readings can help diagnose an emissions issue. Official inspections may require additional tests.
 - A timestamped command transcript in **Raw scan data**. Exported reports can contain the full VIN.
 
-Vehicle support depends on the adapter, protocol and standard services exposed by the vehicle. Glitchshift supports classic CAN and legacy OBD-II protocols. Manufacturer-specific control modules, CAN FD, DoIP, ECU writes, fault clearing and electronic service resets are outside this release. Owners can track service intervals manually.
+### Transmission and powertrain coverage
+
+On classic 11-bit and 29-bit CAN, **Scan vehicle** asks the responding controllers for their names (Mode 09, InfoType 0A). It reads enhanced fault records from controllers that identify themselves as transmission or powertrain modules. This path works offline and across makes. If a controller omits its name, a matching model, year and active protocol can supply a documented address to try. The report labels that response **Profiled controller** and links to the reference vehicle. Model and year come from the VIN lookup or a saved profile for the same VIN. Engine, gearbox and market variants can differ. Open **Which systems can I scan? → Vehicle profiles by make** to see model years.
+
+A complete enhanced response includes the controller address, event ID and status. If the controller accepts only emissions requests, the report shows which stored, pending or permanent groups it answered. Missing or incomplete responses are shown separately from a successful read with zero faults. A private-format event keeps its raw ID until a matching definition is available.
+
+The standard emissions scan also supports legacy OBD-II protocols. Enhanced K-line, CAN FD, DoIP, ABS, airbags and gateway-protected functions are outside this release. Owners can track service intervals manually. [SAE J1979](https://doi.org/10.4271/J1979_201702) · [ISO 14229](https://www.iso.org/standard/87962.html) · [ELM327 adapter addressing](https://www.elmelectronics.com/wp-content/uploads/2016/07/ELM327DSH.pdf)
 
 ## Live recording
 

@@ -58,7 +58,7 @@ function researchForm(fault, profile, online) {
     try {
       const response = await fetch("/api/research", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: fault.code, status: fault.statuses[0], frame: fault.frame, vehicle, web: online.checked })
+        body: JSON.stringify({ code: fault.code, status: fault.statuses[0], event: fault.event, frame: fault.frame, vehicle, web: online.checked })
       });
       const data = await response.json();
       if (!form.isConnected) return;
@@ -85,11 +85,11 @@ function researchForm(fault, profile, online) {
 
 export function faultCard(fault, profile, online) {
   const card = element("article", "", "alert fault-card");
-  const ref = reference(fault.code);
+  const ref = fault.event && fault.event.format !== 0 ? null : reference(fault.code);
   const title = element("h3", ref?.title || "Definition unavailable");
-  const code = element("span", fault.code, "code-tag");
+  const code = element("span", fault.fullCode || fault.code, "code-tag");
   const header = element("div", "", "fault-meta");
-  header.append(code, element("span", fault.statuses.slice(0, 2).join(" · "), "origin"));
+  header.append(code, element("span", [fault.role, ...fault.statuses.slice(0, 2)].filter(Boolean).join(" · "), "origin"));
   card.append(header, title, element("p", ref?.detail || "Check the service information for this vehicle and control unit."));
   if (fault.statuses.includes("Permanent")) card.append(element("p", "A permanent code may remain while the car verifies a repair.", "small"));
 
@@ -97,6 +97,10 @@ export function faultCard(fault, profile, online) {
   details.append(element("summary", "Sources & scan data"));
   if (ref) details.append(link(ref.publisher + " reference ↗", ref.url));
   if (ref?.scope) details.append(element("p", ref.scope));
+  if (fault.event) {
+    details.append(element("p", "Controller event 0x" + fault.event.raw + " · " + fault.statuses.join(" · ")));
+    if (fault.emissionsStatuses) details.append(element("p", "Emissions scan · " + fault.emissionsStatuses.join(" · ")));
+  }
   if (fault.ecu) details.append(element("p", "Control unit " + fault.ecu));
   if (fault.frame) {
     const { rpm, speedKmh, coolantC } = fault.frame;

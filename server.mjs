@@ -11,7 +11,7 @@ const files = new Map([["/", ["index.html", "text/html"]], ["/app.js", ["app.js"
   ["/obd.js", ["obd.js", "text/javascript"]], ["/references.js", ["references.js", "text/javascript"]],
   ["/connect.js", ["connect.js", "text/javascript"]], ["/bluetooth.js", ["bluetooth.js", "text/javascript"]], ["/garage.js", ["garage.js", "text/javascript"]],
   ["/style.css", ["style.css", "text/css"]], ["/fault-card.js", ["fault-card.js", "text/javascript"]]]);
-for (const name of ["frames", "mode06", "live", "recordings", "recorder-view", "vin"]) {
+for (const name of ["frames", "mode06", "live", "recordings", "recorder-view", "vin", "controllers", "profiles", "profiles/north-america", "profiles/japan-korea", "profiles/europe", "profiles/additional-markets"]) {
   files.set("/" + name + ".js", [name + ".js", "text/javascript"]);
 }
 export function createServer(wifiReader = scanWifi) {

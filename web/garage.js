@@ -1,3 +1,4 @@
+import { addControllerFaults } from "./controllers.js";
 import { isVin, validVehicle } from "./vin.js";
 
 const prefix = "glitchshift-odb.garage.";
@@ -104,14 +105,14 @@ export function scanFaults(report) {
     if (!unique.has(key)) unique.set(key, { code, ecu, statuses: [], frame: report.frames?.find(f => f.ecu === ecu && f.code === code) });
     unique.get(key).statuses.push(group.name);
   }
-  return [...unique.values()];
+  return [...addControllerFaults(unique, report?.controllers), ...unique.values()];
 }
 export function statusSummary(car) {
   const count = scanFaults(car.report).length;
   if (count) return count === 1 ? "1 code at last scan" : count + " codes at last scan";
   if (car.alerts.length) return car.alerts.length === 1 ? "Dashboard warning reported" : "Dashboard warnings reported";
   if (!car.report) return "Awaiting first scan";
-  if (car.report.results.some(group => group.warning) ||
+  if (car.report.controllers?.modules.some(m => m.state !== "read") || car.report.results.some(group => group.warning) ||
       car.report.readiness?.warning) return "Last scan incomplete";
-  return "No emissions codes at last scan";
+  return car.report.controllers?.modules.some(m => m.state === "read") ? "No codes in the systems read" : "No emissions codes at last scan";
 }

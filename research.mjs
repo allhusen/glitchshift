@@ -1,3 +1,4 @@
+import { validatedEvent } from "./web/controllers.js";
 import { reference } from "./web/references.js";
 
 export const localModel = env => env.GLITCHSHIFT_MODEL || "qwen2.5:7b";
@@ -10,6 +11,7 @@ Never give repair instructions for safety-critical systems or suggest clearing c
 For cost, state the repair, currency, market, parts versus labor if available, and which costs are excluded.
 Use a price only when a source gives it and matches the supplied vehicle and market. Never add alternative repairs together.
 Use any supplied freeze-frame values as recorded operating conditions for this code. They cannot identify a failed part by themselves.
+For enhanced controller events, use the full event ID, format and controller role. A profile-based address is provisional. Only identify raw events when a source matches the vehicle, controller and event.
 Never infer driving permission from a DTC.
 For missing information, return an empty list for the section. Return JSON with keys meaning, checks, repairs, costs.
 Each key is an array of objects with text and source (the supplied integer reference ID).
@@ -21,7 +23,8 @@ const schema = { type: "object", required: sections, properties: Object.fromEntr
     required: ["text", "source"] } }])) };
 
 export function validateInput(body) {
-  if (!body || !/^[PCBU][0-3][0-9A-F]{3}$/.test(body.code) || !["Stored", "Pending", "Permanent"].includes(body.status)) {
+  const event = body?.event == null ? undefined : validatedEvent(body);
+  if (!event && (!body || !/^[PCBU][0-3][0-9A-F]{3}$/.test(body.code) || !["Stored", "Pending", "Permanent"].includes(body.status))) {
     throw Error("Choose a scanned fault code.");
   }
   const read = (key, required = true) => {
@@ -39,7 +42,7 @@ export function validateInput(body) {
     const value = body.frame?.[key];
     if (Number.isFinite(value) && value >= min && value <= max) frame[key] = value;
   }
-  return { code: body.code, status: body.status, vehicle, frame, web: body.web === true };
+  return { code: body.code, status: body.status, event, vehicle, frame, web: body.web === true };
 }
 
 async function post(url, body, headers, timeout, request) {
@@ -50,15 +53,16 @@ async function post(url, body, headers, timeout, request) {
 }
 
 export async function research(input, env = process.env, request = fetch) {
-  const { code, status, vehicle, frame, web } = input;
-  const ref = reference(code);
+  const { code, status, event: controllerEvent, vehicle, frame, web } = input;
+  const ref = controllerEvent && controllerEvent.format !== 0 ? null : reference(code);
   const sources = [];
   if (ref) sources.push({ title: ref.publisher + " · " + ref.title, url: ref.url, content: ref.title + ". " + ref.detail });
   if (web) {
     if (!env.OLLAMA_API_KEY) throw Error("Online search needs OLLAMA_API_KEY on the local server.");
     const car = [vehicle.year, vehicle.make, vehicle.model, vehicle.engine].filter(Boolean).join(" ");
-    const queries = [`${car} ${code} manufacturer service bulletin diagnostic causes checks repair`,
-      `${car} ${code} possible repairs parts labor repair cost ${vehicle.region} ${vehicle.country}`];
+    const lookup = controllerEvent ? controllerEvent.role + " " + controllerEvent.fullCode : code;
+    const queries = [`${car} ${lookup} manufacturer service bulletin diagnostic causes checks repair`,
+      `${car} ${lookup} possible repairs parts labor repair cost ${vehicle.region} ${vehicle.country}`];
     try {
       const pages = await Promise.all(queries.map(query => post("https://ollama.com/api/web_search", { query, max_results: 4 },
         { Authorization: "Bearer " + env.OLLAMA_API_KEY }, 25000, request)));
@@ -77,7 +81,7 @@ export async function research(input, env = process.env, request = fetch) {
   try {
     response = await post("http://127.0.0.1:11434/api/chat", { model: localModel(env),
       stream: false, format: schema, options: { temperature: 0.1 }, messages: [
-        { role: "system", content: system }, { role: "user", content: JSON.stringify({ code, status, vehicle, frame,
+        { role: "system", content: system }, { role: "user", content: JSON.stringify({ code, status, event: controllerEvent, vehicle, frame,
           references: sources.map((s, i) => ({ ...s, id: i + 1 })) }) }
       ] }, {}, 180000, request);
   } catch (error) { throw Error("Local AI unavailable (" + error.message + "). Start Ollama and install the model named in the setup guide."); }

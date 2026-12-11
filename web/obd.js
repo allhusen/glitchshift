@@ -1,4 +1,5 @@
-import { lines, hexBytes, canFrames } from "./frames.js";
+import { lines, hexBytes, canFrames, dtc, decodeCodePackets } from "./frames.js";
+import { controllerCommand, readControllers } from "./controllers.js";
 import { readMode06 } from "./mode06.js";
 import { identifyVehicle, lookupVin, readVin } from "./vin.js";
 // ELM327 auto-formatting inserts the request PCI and handles flow control.
@@ -8,12 +9,8 @@ const protocols = {
   5: "KWP (fast init)", 6: "CAN 11-bit / 500 kbit/s", 7: "CAN 29-bit / 500 kbit/s",
   8: "CAN 11-bit / 250 kbit/s", 9: "CAN 29-bit / 250 kbit/s"
 };
+export { decodeCodePackets };
 export const groups = { "03": "Stored", "07": "Pending", "0A": "Permanent" };
-
-function dtc(a, b) {
-  return "PCBU"[a >> 6] + ((a >> 4) & 3) +
-    (a & 15).toString(16).toUpperCase() + b.toString(16).padStart(2, "0").toUpperCase();
-}
 
 export function decodeGroup(raw, mode, protocol) {
   const can = protocol >= 6;
@@ -24,32 +21,6 @@ export function decodeGroup(raw, mode, protocol) {
   const packets = can ? canFrames(rows, protocol === 7 || protocol === 9)
     : rows.map(r => ({ ecu: null, bytes: hexBytes(r.split(/\s+/)) }));
   return decodeCodePackets(packets, mode, can);
-}
-
-export function decodeCodePackets(packets, mode, can) {
-  const codes = [], warnings = [];
-  for (const { ecu, bytes } of packets) {
-    const [service, ...data] = bytes;
-    if (service === 0x7f && data[0] === parseInt(mode, 16)) {
-      warnings.push(`ECU ${ecu ?? "(legacy)"} declined this request (NRC ${(data[1] ?? 0).toString(16)}).`);
-      continue;
-    }
-    if (service !== 0x40 + parseInt(mode, 16)) throw Error("Unexpected diagnostic service");
-    const count = can ? data.shift() : data.length / 2;
-    if (!Number.isInteger(count) || count * 2 > data.length || data.slice(count * 2).some(b => b !== 0)) {
-      throw Error("Inconsistent trouble-code count");
-    }
-    for (let i = 0; i < count * 2; i += 2) {
-      const a = data[i], b = data[i + 1];
-      if (!(a || b)) {
-        if (can) throw Error("Empty code within reported count");
-        continue;
-      }
-      const code = dtc(a, b);
-      if (!codes.some(c => c.code === code && c.ecu === ecu)) codes.push({ code, ecu });
-    }
-  }
-  return { codes, warning: warnings.join(" ") };
 }
 
 // Frame zero is the legislated emissions freeze frame. Keep the source ECU
@@ -181,6 +152,9 @@ async function readVehicle(link, profile, progress, resolveVin) {
   const mode06 = await readMode06(link, protocol);
   const report = { adapter: version, protocol: protocols[protocol], time: new Date().toISOString(),
     results, frames, readiness, mode06, identity: await identification };
+  progress("Checking powertrain controllers…");
+  report.controllers = await readControllers(link, protocol, report.identity.vehicle ??
+      (report.identity.vin && report.identity.vin === profile?.knownVin ? profile : null));
   return report;
 }
 
@@ -206,7 +180,7 @@ export class SerialLink {
   }
 
   async command(cmd, timeout = cmd === "0100" ? 30000 : 6500) {
-    if (!scanCommands.has(cmd) && !/^06[0-9A-F]{2}$/.test(cmd)) throw Error("Unsupported adapter command");
+    if (!scanCommands.has(cmd) && !controllerCommand(cmd) && !/^06[0-9A-F]{2}$/.test(cmd)) throw Error("Unsupported adapter command");
     if (this.failed) throw Error("Adapter disconnected or timed out");
     let timer;
     const exchange = async () => {
@@ -245,6 +219,8 @@ export class SerialLink {
 const example = { ATI: "ELM327 demo", ATZ: "ELM327 demo", "0100": "SEARCHING...\r41 00 BE 3F A8 13",
   "0600": "7E8 06 46 00 00 00 00 01", "0620": "7E8 06 46 20 80 00 00 00",
   "0621": "7E8 10 0A 46 21 80 01 00 69\r7E8 21 00 00 00 64",
+  "090A": "7E9 10 17 49 0A 01 54 43 4D\r7E9 21 00 2D 54 72 61 6E 73\r7E9 22 6D 69 73 43 74 72 6C\r7E9 23 00 00 00",
+  "1901AF": "7E9 06 59 01 AF 00 00 01", "1902AF": "7E9 07 59 02 AF 07 30 00 09",
   ATDPN: "A6", "0101": "7E8 06 41 01 81 07 65 04", "03": "7E8 04 43 01 03 01 00 00 00\r7E9 04 43 01 07 30 00 00 00", "07": "7E8 04 47 01 03 00 00 00 00",
   "0A": "7E8 02 4A 00 00 00 00 00 00", "020200": "7E8 05 42 02 00 03 01",
   "020C00": "7E8 05 42 0C 00 0C 80", "020D00": "7E8 04 42 0D 00 00", "020500": "7E8 04 42 05 00 73" };

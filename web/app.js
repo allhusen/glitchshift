@@ -2,6 +2,8 @@ import { demoLink, scan } from "./obd.js";
 import { connectVehicle, MissingAdapter } from "./connect.js";
 import { BluetoothReader } from "./bluetooth.js";
 import { liveDemo, recordLive } from "./live.js";
+import { transmissionProfiles } from "./profiles.js";
+import { controllerCoverage } from "./controllers.js";
 import { hexId } from "./frames.js";
 import { lookupVin, validVehicle } from "./vin.js";
 import { recordingSession, showRecordings } from "./recorder-view.js";
@@ -22,6 +24,22 @@ function node(tag, value, cls) {
   if (cls) el.className = cls;
   return el;
 }
+$("reference-vehicles").addEventListener("toggle", () => {
+  const box = $("profile-coverage");
+  if (!$("reference-vehicles").open || box.childElementCount) return;
+  const makes = Map.groupBy(transmissionProfiles, p => p.make);
+  for (const make of [...makes.keys()].sort((a, b) => a.localeCompare(b))) {
+    const group = node("details", "");
+    group.append(node("summary", make));
+    const models = Map.groupBy(makes.get(make), p => p.model);
+    for (const model of [...models.keys()].sort((a, b) => a.localeCompare(b))) {
+      const entries = models.get(model).sort((a, b) => a.years[0] - b.years[0]);
+      const years = entries.map(({ years: [start, end] }) => start === end ? start : start + "–" + end);
+      group.append(node("p", model + " · " + years.join(", "), "small"));
+    }
+    box.append(group);
+  }
+});
 function saveOwner() {
   if (demo) return;
   try { storeCar(storage, owner); }
@@ -50,6 +68,7 @@ function showAlerts(car, faults) {
     list.append(row);
   }
   for (const fault of faults) list.append(faultCard(fault, car.profile, $("online")));
+  for (const line of controllerCoverage(car.report?.controllers)) list.append(node("p", line, "small"));
   if (!car.report && !car.alerts.length) list.append(node("p", "No warnings recorded.", "empty"));
   if (car.report && !faults.length) list.append(node("p", car.report.results.some(g => g.warning)
     ? "Partial scan. Open Raw scan data for coverage."
@@ -177,6 +196,15 @@ function render() {
     const transports = { usb: "USB", wifi: "Wi-Fi", ble: "Bluetooth LE" };
     $("scan-meta").textContent = [demo ? "Example" : transports[report.connection], report.adapter, report.protocol, identity?.vin && "VIN " + identity.vin].filter(Boolean).join(" · ");
     $("raw-log").textContent = rawLog(report.raw);
+    for (const m of report.controllers?.modules ?? []) {
+      const row = node("div", m.role + " · ECU " + m.ecu + " · ", "coverage");
+      if (m.via === "profile") {
+        const source = node("a", "Reference vehicle" + (m.variant ? " · " + m.variant : ""));
+        if (/^https:\/\//.test(m.source)) source.href = m.source;
+        source.target = "_blank"; source.rel = "noreferrer"; row.append(source);
+      } else row.append("Identified by vehicle as " + m.acronym);
+      $("coverage").append(row);
+    }
     for (const g of report.results) $("coverage").append(node("div", g.name + " · " + (g.warning || g.codes.length + " reported"), "coverage"));
   }
 }
@@ -329,7 +357,7 @@ async function runScan(pair = false, chooseBle = false) {
     owner.report = { ...report, source: "vehicle", connection };
     saveOwner();
     render();
-    progress((report.readiness?.warning || report.results.some(g => g.warning) ? "Partial scan." : "Scan complete.") +
+    progress((report.readiness?.warning || report.controllers?.modules.some(m => m.state !== "read") || report.results.some(g => g.warning) ? "Partial scan." : "Scan complete.") +
       (connection === "wifi" ? " You can rejoin your usual Wi-Fi for online research." : ""));
   } catch (error) {
     $("pair").hidden = ble || !navigator.serial || !(pair || error instanceof MissingAdapter);

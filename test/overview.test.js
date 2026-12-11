@@ -84,7 +84,9 @@ test("owner warnings survive empty scans and reload, and stay tied to the select
   assert.match(statusSummary(car), /incomplete/);
   const report = await scan(demoLink);
   report.results[1].codes.push(report.results[0].codes[0]);
-  assert.deepEqual(scanFaults(report)[0].statuses, ["Stored", "Pending"]);
+  const repeated = report.results[0].codes[0];
+  const fault = scanFaults(report).find(f => f.code === repeated.code && f.ecu === repeated.ecu);
+  assert.deepEqual(fault.statuses, ["Stored", "Pending"]);
 });
 
 test("service dates count down across calendar boundaries and distance stays tied to the recorded date", () => {

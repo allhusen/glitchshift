@@ -58,3 +58,34 @@ export function supportedIds(bytes, base) {
   }
   return ids;
 }
+
+export function dtc(a, b) {
+  return "PCBU"[a >> 6] + ((a >> 4) & 3) +
+    (a & 15).toString(16).toUpperCase() + b.toString(16).padStart(2, "0").toUpperCase();
+}
+
+export function decodeCodePackets(packets, mode, can) {
+  const codes = [], warnings = [];
+  for (const { ecu, bytes } of packets) {
+    const [service, ...data] = bytes;
+    if (service === 0x7f && data[0] === parseInt(mode, 16)) {
+      warnings.push(`ECU ${ecu ?? "(legacy)"} declined this request (NRC ${(data[1] ?? 0).toString(16)}).`);
+      continue;
+    }
+    if (service !== 0x40 + parseInt(mode, 16)) throw Error("Unexpected diagnostic service");
+    const count = can ? data.shift() : data.length / 2;
+    if (!Number.isInteger(count) || count * 2 > data.length || data.slice(count * 2).some(b => b !== 0)) {
+      throw Error("Inconsistent trouble-code count");
+    }
+    for (let i = 0; i < count * 2; i += 2) {
+      const a = data[i], b = data[i + 1];
+      if (!(a || b)) {
+        if (can) throw Error("Empty code within reported count");
+        continue;
+      }
+      const code = dtc(a, b);
+      if (!codes.some(c => c.code === code && c.ecu === ecu)) codes.push({ code, ecu });
+    }
+  }
+  return { codes, warning: warnings.join(" ") };
+}
