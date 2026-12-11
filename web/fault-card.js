@@ -86,11 +86,11 @@ function researchForm(fault, profile, online) {
 export function faultCard(fault, profile, online) {
   const card = element("article", "", "alert fault-card");
   const ref = reference(fault.code);
-  const title = element("h3", ref?.title || "Vehicle-specific fault");
+  const title = element("h3", ref?.title || "Definition unavailable");
   const code = element("span", fault.code, "code-tag");
   const header = element("div", "", "fault-meta");
   header.append(code, element("span", fault.statuses.slice(0, 2).join(" · "), "origin"));
-  card.append(header, title, element("p", ref?.detail || "Use vehicle-specific research to identify this code and the first check."));
+  card.append(header, title, element("p", ref?.detail || "Check the service information for this vehicle and control unit."));
   if (fault.statuses.includes("Permanent")) card.append(element("p", "A permanent code may remain while the car verifies a repair.", "small"));
 
   const details = element("details", "", "evidence");

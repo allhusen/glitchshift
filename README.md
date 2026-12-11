@@ -35,7 +35,9 @@ A fault marked **At first check** was already present in the first successful re
 
 ## Fault research
 
-Bundled code notes work offline. For optional AI research, run [Ollama](https://ollama.com/download) on the same computer and install the default model.
+The offline library explains 14 common standardized codes, including P0301 (a misfire on cylinder 1). The scanner also displays codes outside the library. Those show **Definition unavailable** alongside the code and status. Manufacturer-specific definitions require service information for the vehicle and reporting module. Reading that module may also require a manufacturer-specific scan.
+
+For optional AI research, run [Ollama](https://ollama.com/download) on the same computer and install the default model.
 
 ```sh
 ollama pull qwen2.5:7b
