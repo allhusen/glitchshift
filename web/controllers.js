@@ -1,5 +1,5 @@
 import { decodeCodePackets, dtc, hexId, lines, packets } from "./frames.js";
-import { g6Controller } from "./ev-coverage.js";
+import { evController } from "./ev-coverage.js";
 import { transmissionProfiles } from "./profiles.js";
 
 const statusMask = 0xaf;
@@ -43,30 +43,36 @@ function targetsFor(names, vehicle, protocol) {
     const role = /^TCM[12]?$/.test(acronym) ? "Transmission" : /^PCM[12]?$/.test(acronym) ? "Powertrain" : null;
     if (role && addressing(ecu, protocol)) targets.push({ ecu, role, acronym, via: "name" });
   }
-  const ev = g6Controller(vehicle, protocol);
+  const ev = evController(vehicle, protocol);
   if (ev) {
     const acronym = names.get(ev.ecu);
     if (!names.has(ev.ecu)) targets.push(ev);
-    else if (/^VCU[12]?$/.test(acronym)) targets.push({ ...ev, via: "name", acronym });
+    else {
+      const expected = ev.role === "EV motor control" ? /^MCU[12]?$/ : /^VCU[12]?$/;
+      if (expected.test(acronym)) targets.push({ ...ev, via: "name", acronym });
+    }
   }
   if (!vehicle || targets.some(t => t.role === "Transmission") || /^manual\b/i.test(vehicle.transmission || "")) return targets;
   const match = text => text?.trim().normalize("NFD").replace(/\p{M}/gu, "").replace(/[ .-]/g, "").toLowerCase();
   const series = (vehicle.series || "").toUpperCase().split(/[^A-Z0-9]+/);
   const year = Number(vehicle.year);
   const candidates = transmissionProfiles.filter(p => p.protocol === protocol && match(p.make) === match(vehicle.make) &&
-    (match(p.model) === match(vehicle.model) || (p.vinModel && match(p.vinModel) === match(vehicle.model) && series.includes(p.seriesToken))) &&
+    (match(p.model) === match(vehicle.model) || (p.vinModel && match(p.vinModel) === match(vehicle.model) &&
+      (!p.seriesToken || series.includes(p.seriesToken)))) &&
     year >= p.years[0] && year <= p.years[1] && (p.request || addressing(p.ecu, protocol)));
   // A variant is useful as a lead. Only the vehicle's own name reply confirms the role.
   for (const p of candidates) {
     if (targets.some(t => t.ecu === p.ecu)) continue;
-    if (names.has(p.ecu)) {
-      const acronym = names.get(p.ecu);
-      if (/^TCM[12]?$/.test(acronym)) targets.push({ ecu: p.ecu, request: p.request, txAddress: p.txAddress,
-        rxAddress: p.rxAddress, role: "Transmission", acronym, via: "name" });
-      continue;
+    const target = { ecu: p.ecu, request: p.request, txAddress: p.txAddress, rxAddress: p.rxAddress };
+    const acronym = names.get(p.ecu);
+    if (/^TCM[12]?$/.test(acronym)) {
+      targets.push({ ...target, role: "Transmission", acronym, via: "name" });
+    } else if (p.role === "Powertrain" && /^PCM[12]?$/.test(acronym)) {
+      targets.push({ ...target, role: "Powertrain", acronym, via: "name" });
+    } else if (!names.has(p.ecu) || (p.role === "Powertrain" && /^ECM[12]?$/.test(acronym))) {
+      targets.push({ ...target, role: p.role || "Profiled controller", via: "profile", acronym,
+        variant: p.variant, source: p.source });
     }
-    targets.push({ ecu: p.ecu, request: p.request, txAddress: p.txAddress, rxAddress: p.rxAddress,
-      role: "Profiled controller", via: "profile", variant: p.variant, source: p.source });
   }
   return targets;
 }
@@ -132,7 +138,7 @@ async function readTarget(link, target, protocol) {
   }
   try { return await readEventList(link, target, protocol); }
   catch (error) {
-    if (target.role === "EV vehicle control") return { ...target, state: "unavailable", reason: error.message };
+    if (target.role === "EV vehicle control" || target.role === "EV motor control") return { ...target, state: "unavailable", reason: error.message };
     const groups = [];
     for (const [mode, name] of [["03", "Stored"], ["07", "Pending"], ["0A", "Permanent"]]) {
       if (link.failed) break;
@@ -215,7 +221,7 @@ export function controllerCoverage(controllers) {
 
 export function validatedEvent(body) {
   const event = body.event;
-  if (!event || !["Transmission", "Powertrain", "Profiled controller", "EV propulsion", "EV vehicle control"].includes(event.role) ||
+  if (!event || !["Transmission", "Powertrain", "Profiled controller", "EV propulsion", "EV vehicle control", "EV motor control"].includes(event.role) ||
       typeof event.raw !== "string" || !/^[0-9A-F]{6}$/.test(event.raw) || event.raw === "000000") throw Error("Invalid controller event.");
   const byte = n => Number.isInteger(n) && n >= 0 && n <= 255;
   if (!(event.format === null || byte(event.format)) || !byte(event.status) || !byte(event.availability)) throw Error("Invalid controller status.");

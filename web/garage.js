@@ -107,12 +107,16 @@ export function scanFaults(report) {
   }
   return [...addControllerFaults(unique, report?.controllers), ...unique.values()];
 }
+export function isPropulsionReport(report) {
+  return ["zev", "ev-vcu", "ev-motor"].includes(report?.kind);
+}
+
 export function statusSummary(car) {
   const count = scanFaults(car.report).length;
   if (count) return count === 1 ? "1 code at last scan" : count + " codes at last scan";
   if (car.alerts.length) return car.alerts.length === 1 ? "Dashboard warning reported" : "Dashboard warnings reported";
   if (!car.report) return "Awaiting first scan";
-  if (["zev", "ev-vcu"].includes(car.report.kind) && !car.report.controllers?.modules.length) return "Propulsion faults unavailable";
+  if (isPropulsionReport(car.report) && !car.report.controllers?.modules.length) return "Propulsion faults unavailable";
   if (car.report.controllers?.reason && (car.report.kind === "zev" || car.report.controllers.modules.some(m => m.via === "zev"))) return "Last scan incomplete";
   if (car.report.controllers?.modules.some(m => m.state !== "read") || car.report.results.some(group => group.warning) ||
       car.report.readiness?.warning) return "Last scan incomplete";

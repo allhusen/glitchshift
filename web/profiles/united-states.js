@@ -1,3 +1,5 @@
+import { yearsAtAddress } from "./observations.js";
+
 // OBDb community vehicle observations, adapted into address and model-year lookups.
 // Source data and the adapted observations below: CC BY-SA 4.0
 // https://github.com/OBDb · https://creativecommons.org/licenses/by-sa/4.0/
@@ -238,5 +240,49 @@ export const profiles = [
     make: "Jeep", model: "Grand Cherokee", years: [2019, 2019], protocol: 6, ecu: "7E9",
     variant: "WK2",
     source: chryslerProfiles + "/fingerprints.py#L451"
-  }
+  },
+  ...yearsAtAddress("Cadillac", "XT5", [2025], "7E0.7E8.221940",
+    "50d359736471c5571b37a82a47a3ef16eea74eda", { protocol: 6, ecu: "7E8", role: "Powertrain" }),
+  ...yearsAtAddress("Ford", "Bronco", [2025], "7E0.7E8.221E12",
+    "1288ad87ae371e7e25c2120dcb071c3e446bbd39", { protocol: 6, ecu: "7E8", role: "Powertrain" }),
+  ...yearsAtAddress("Ford", "Bronco", [2022, 2023, 2024, 2026], "7E0.7E8.221E19",
+    "1288ad87ae371e7e25c2120dcb071c3e446bbd39", { protocol: 6, ecu: "7E8", role: "Powertrain" }),
+  ...yearsAtAddress("Ford", "Bronco Sport", [2022, 2024], "7E0.7E8.221E12",
+    "57ec9196f3c4522ddb8823356b9453087e1825de", { protocol: 6, ecu: "7E8", role: "Powertrain" }),
+  ...yearsAtAddress("Ford", "Bronco Sport", [2025], "7E0.7E8.221E19",
+    "57ec9196f3c4522ddb8823356b9453087e1825de", { protocol: 6, ecu: "7E8", role: "Powertrain" }),
+  ...yearsAtAddress("Ford", "Edge", [2022], "7E0.7E8.221E12",
+    "aa96b7e730fc02e6386dc279334ad854417c1cfd", { protocol: 6, ecu: "7E8", role: "Powertrain" }),
+  ...yearsAtAddress("Ford", "Escape", [2022], "7E0.7E8.221E12",
+    "d89c4ea9a5df05a359ff1fa642e638f46ebfda00", { protocol: 6, ecu: "7E8", role: "Powertrain" }),
+  ...yearsAtAddress("Ford", "Escape", [2023, 2024], "7E0.7E8.221E19|f=2023-;-2019",
+    "d89c4ea9a5df05a359ff1fa642e638f46ebfda00", { protocol: 6, ecu: "7E8", role: "Powertrain" }),
+  ...yearsAtAddress("Ford", "Everest", [2024], "7E0.7E8.221E12",
+    "7c6f95a96d22152d2d3d7230e86b9b8c100567cc", { protocol: 6, ecu: "7E8", role: "Powertrain" }),
+  ...yearsAtAddress("Ford", "Everest", [2025], "7E0.7E8.221E19",
+    "7c6f95a96d22152d2d3d7230e86b9b8c100567cc", { protocol: 6, ecu: "7E8", role: "Powertrain" }),
+  ...yearsAtAddress("Ford", "Expedition", [2022], "7E0.7E8.221E12",
+    "8ebbaf636e3a8720418b97b2f7ca35320c98574f", { protocol: 6, ecu: "7E8", role: "Powertrain" }),
+  ...yearsAtAddress("Ford", "Expedition", [2023, 2024, 2025], "7E0.7E8.221E19",
+    "8ebbaf636e3a8720418b97b2f7ca35320c98574f", { protocol: 6, ecu: "7E8", role: "Powertrain" }),
+  ...yearsAtAddress("Ford", "Explorer", [2022, 2023, 2024], "7E0.7E8.221E12",
+    "a110f0855ea7e6a998ccaeb1518981b794ecc7ff", { protocol: 6, ecu: "7E8", role: "Powertrain" }),
+  ...yearsAtAddress("Ford", "Explorer", [2025, 2026], "7E0.7E8.221E19",
+    "a110f0855ea7e6a998ccaeb1518981b794ecc7ff", { protocol: 6, ecu: "7E8", role: "Powertrain" }),
+  ...yearsAtAddress("Ford", "F-150", [2022, 2023, 2024, 2025, 2026], "7E0.7E8.221E1A|f=2009-",
+    "f54a4ae56947b462c0ae66c1c115966b3240c8ab", { protocol: 6, ecu: "7E8", role: "Powertrain" }),
+  ...yearsAtAddress("Ford", "F-250", [2022, 2023, 2025, 2026], "7E0.7E8.221E1A|f=2017-",
+    "412c20c834881dd98e8cd7b765ed38d3c3ef434a", { protocol: 6, ecu: "7E8", role: "Powertrain" }),
+  ...yearsAtAddress("Ford", "F-350", [2023, 2024], "7E0.7E8.221E1C",
+    "75daafed9f4cf06c82fcf69a21b3ee66df644125", { protocol: 6, ecu: "7E8", role: "Powertrain" }),
+  ...yearsAtAddress("Ford", "Kuga", [2022], "7E0.7E8.221E12",
+    "38a335e41b892d6cc2ed0f5e905246db2d48cae9", { protocol: 6, ecu: "7E8", role: "Powertrain" }),
+  ...yearsAtAddress("Ford", "Kuga", [2023, 2024], "7E0.7E8.221E19",
+    "38a335e41b892d6cc2ed0f5e905246db2d48cae9", { protocol: 6, ecu: "7E8", role: "Powertrain" }),
+  ...yearsAtAddress("Ford", "Maverick", [2023, 2024, 2025], "7E0.7E8.221E1A",
+    "5c338a5c7d6ce1928f29ae01eaa44f03d8f65d0f", { protocol: 6, ecu: "7E8", role: "Powertrain" }),
+  ...yearsAtAddress("Ford", "Maverick", [2022, 2023, 2024, 2025, 2026], "7E6.7EE.221E1C|fc=1",
+    "5c338a5c7d6ce1928f29ae01eaa44f03d8f65d0f", { protocol: 6, ecu: "7EE", role: "Powertrain" }),
+  ...yearsAtAddress("Ford", "Ranger", [2022, 2023, 2024, 2025, 2026], "7E0.7E8.221E1C",
+    "063f10e028becbf732d57e11d4248c79b5ec9592", { protocol: 6, ecu: "7E8", role: "Powertrain" })
 ];

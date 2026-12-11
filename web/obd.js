@@ -1,5 +1,5 @@
 import { readZev, zevResponders } from "./zev.js";
-import { evCoverage, g6Controller } from "./ev-coverage.js";
+import { evController, wantsEvScan } from "./ev-coverage.js";
 import { lines, hexBytes, canFrames, dtc, decodeCodePackets } from "./frames.js";
 import { controllerCommand, readControllers } from "./controllers.js";
 import { readMode06 } from "./mode06.js";
@@ -162,9 +162,11 @@ async function readWithoutEmissions(link, profile, protocol, version, progress, 
   // An owner-entered or cached profile must refer to the VIN on this connection.
   const identity = await identifyVehicle(await readVin(link, protocol), resolveVin, profile);
   const vehicle = identity.vehicle ?? (identity.vin && identity.vin === profile?.knownVin ? profile : null);
-  if (g6Controller(vehicle, protocol)) {
+  const target = evController(vehicle, protocol);
+  if (target) {
     const controllers = await readControllers(link, protocol, vehicle);
-    return { adapter: version, protocol: protocols[protocol], time: new Date().toISOString(), kind: "ev-vcu",
+    return { adapter: version, protocol: protocols[protocol], time: new Date().toISOString(),
+      kind: target.role === "EV motor control" ? "ev-motor" : "ev-vcu",
       results: [], frames: [], controllers, identity };
   }
   throw Error(zev?.controllers.reason || "No OBD-II response or supported propulsion scan on this connection. Check the vehicle coverage list.");
@@ -196,7 +198,7 @@ async function readVehicle(link, profile, progress, resolveVin) {
   const mode06 = await readMode06(link, protocol);
   const report = { adapter: version, protocol: protocols[protocol], time: new Date().toISOString(),
     results, frames, readiness, mode06, identity: await identification };
-  if (evCoverage.some(e => e.make.toLowerCase() === report.identity.vehicle?.make.toLowerCase())) {
+  if (wantsEvScan(report.identity.vehicle)) {
     const ev = await scanZev(link, profile, protocol, version, resolveVin, report.identity);
     if (ev) {
       const combined = { ...report, identity: ev.identity, controllers: ev.controllers };

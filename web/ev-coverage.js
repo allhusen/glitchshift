@@ -1,3 +1,6 @@
+const ioniqSource = year => "https://github.com/OBDb/Hyundai-IONIQ-6/blob/b489ef9bdfab04705160d7dd8140d07d179285ea/tests/test_cases/" +
+  year + "/commands/7E3.7EB.22E001.yaml";
+
 // These notes describe limits of the ELM reader; they are not transmission fallback addresses.
 export const evCoverage = [
   { make: "Tesla", makeCountry: "United States", models: "Model 3, Model Y",
@@ -9,14 +12,34 @@ export const evCoverage = [
   { make: "XPeng", makeCountry: "China", models: "G6",
     detail: "A published G6 scan identifies the vehicle control unit over CAN. Glitchshift can request faults there on a matching vehicle. Direct inverter fault coverage is unverified.",
     source: "https://github.com/stevelea/xpcardata/blob/main/docs/XPENG_G6_PIDs.md" },
+  { make: "Hyundai", makeCountry: "South Korea", models: "IONIQ 6", years: [2023, 2024],
+    detail: "The motor controller returned inverter and motor data over CAN. Glitchshift can request faults at that address. A physical fault read is unverified.",
+    source: ioniqSource(2023) },
   { make: "Rivian", makeCountry: "United States", models: "R1T, R1S",
     detail: "Glitchshift has no verified direct drive-unit read for these models. Rivian specifies its RiDE diagnostic tool for repair scans.",
     source: "https://rts.i-car.com/images/pdf/oem-info/rivian/position-statements/71359x.pdf" }
 ];
 
-export function g6Controller(vehicle, protocol) {
+function matchesModel(note, vehicle) {
+  const normalize = s => s?.trim().replace(/[ -]/g, "").toLowerCase();
+  return note.models.split(", ").some(model => normalize(model) === normalize(vehicle?.model));
+}
+
+export function wantsEvScan(vehicle) {
+  const note = evCoverage.find(e => e.make.toLowerCase() === vehicle?.make?.trim().toLowerCase());
+  return Boolean(note && (!note.years || matchesModel(note, vehicle)));
+}
+
+export function evController(vehicle, protocol) {
+  if (protocol !== 6) return null;
+  const note = evCoverage.find(e => e.make.toLowerCase() === vehicle?.make?.trim().toLowerCase() && matchesModel(e, vehicle));
   const year = Number(vehicle?.year);
-  if (protocol !== 6 || vehicle?.make?.trim().toLowerCase() !== "xpeng" ||
-      vehicle.model?.trim().toUpperCase() !== "G6" || !Number.isInteger(year) || year < 2023 || year > 2026) return null;
-  return { ecu: "7E8", role: "EV vehicle control", via: "profile", source: evCoverage.find(e => e.make === "XPeng").source };
+  if (!Number.isInteger(year) || !note) return null;
+  if (note.make === "Hyundai" && note.years.includes(year)) {
+    return { ecu: "7EB", role: "EV motor control", via: "profile", source: ioniqSource(year) };
+  }
+  if (note.make === "XPeng" && year >= 2023 && year <= 2026) {
+    return { ecu: "7E8", role: "EV vehicle control", via: "profile", source: note.source };
+  }
+  return null;
 }

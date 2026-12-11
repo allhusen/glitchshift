@@ -190,3 +190,23 @@ test("the serial transport rejects fault clearing, service writes and actuator c
     await assert.rejects(link.command(command), /Unsupported adapter command/);
   }
 });
+
+test("IONIQ 6 addresses only the evidenced motor controller and years on classic CAN", async () => {
+  const vin = vinFrames("7E8").replace("62 F8 02", "49 02 01");
+  const replies = { "0902": vin, ATDPN: "A6", "1901AF": "7EB 06 59 01 AF 00 00 01", "1902AF": "7EB 07 59 02 AF 12 34 56 08" };
+  for (const year of ["2023", "2024"]) {
+    const link = simulate(replies);
+    const report = await scan(link, {}, undefined, () => ({ make: "Hyundai", model: "Ioniq 6", year }));
+    const [module] = report.controllers.modules;
+    assert.equal(report.kind, "ev-motor");
+    assert.equal(module.role, "EV motor control");
+    assert.equal(scanFaults(report)[0].ecu, "7EB");
+    assert.ok(module.source.includes("/" + year + "/"));
+    assert.deepEqual(link.commands.filter(c => c.startsWith("ATSH")), ["ATSH7E3"]);
+  }
+  for (const model of [{ model: "Ioniq 5", year: "2024" }, { model: "Ioniq 6", year: "2025" }]) {
+    const link = simulate(replies);
+    await assert.rejects(scan(link, {}, undefined, () => ({ make: "Hyundai", ...model })), /supported propulsion scan/);
+    assert.ok(!link.commands.includes("ATSH7E3"));
+  }
+});

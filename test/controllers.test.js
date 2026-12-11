@@ -143,7 +143,10 @@ test("every catalog model year selects its documented address and accepts a simu
       const module = result.modules.find(m => m.ecu === p.ecu);
       assert.equal(module?.records?.[0].fullCode, "P073001", [p.make,p.model,year].join(" "));
       assert.equal(module.via, "profile");
-      assert.ok(link.commands.every(c => c === "ATD" || controllerCommand(c)));
+      const otherTarget = result.modules.some(m => m.ecu !== p.ecu);
+      for (const cmd of link.commands) {
+        assert.ok(cmd === "ATD" || controllerCommand(cmd) || (otherTarget && ["03", "07", "0A"].includes(cmd)), cmd);
+      }
     }
   }
 });
@@ -188,7 +191,29 @@ test("make origins include EV notes and keep country searches distinct", () => {
     origins.set(make, makeCountry);
   }
   const makesIn = country => [...origins].filter(([, origin]) => country === origin).map(([make]) => make).sort();
-  assert.deepEqual(makesIn("China"), ["BYD", "Geely", "XPeng"]);
-  assert.deepEqual(makesIn("South Korea"), ["Genesis", "Hyundai", "Kia"]);
+  for (const make of ["BYD", "Geely", "XPeng"]) assert.ok(makesIn("China").includes(make), make);
+  for (const make of ["Genesis", "Hyundai", "Kia"]) assert.ok(makesIn("South Korea").includes(make), make);
   assert.ok(makesIn("Japan").includes("Toyota"));
+});
+
+test("a gearbox measurement at a powertrain address keeps its source and the responding ECU identity", async () => {
+  const vehicle = { make: "Toyota", model: "Corolla", year: "2023" };
+  const replies = { "1901AF": "708 06 59 01 AF 00 00 00", "1902AF": "708 03 59 02 AF" };
+  for (const acronym of ["", "ECM", "PCM"]) {
+    const link = reader({ ...replies, "090A": acronym ? ecuName("708", acronym) : "NO DATA" });
+    const { modules: [module] } = await readControllers(link, 6, vehicle);
+    assert.equal(module.role, "Powertrain");
+    assert.equal(module.state, "read");
+    assert.equal(module.via, acronym === "PCM" ? "name" : "profile");
+    if (acronym) assert.equal(module.acronym, acronym);
+    if (module.via === "profile") assert.ok(module.source.includes("Toyota-Corolla"));
+  }
+  const wrong = reader({ "090A": ecuName("708", "ABS") });
+  assert.deepEqual((await readControllers(wrong, 6, vehicle)).modules, []);
+});
+
+test("the Mazda3 VIN spelling selects the recorded compact car gearbox", async () => {
+  const link = reader();
+  const { modules } = await readControllers(link, 6, { make: "Mazda", model: "Mazda3", year: "2024" });
+  assert.ok(modules.some(module => module.ecu === "7E9" && module.source.includes("/Mazda-3/")));
 });

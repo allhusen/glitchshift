@@ -9,7 +9,7 @@ import { hexId } from "./frames.js";
 import { lookupVin, validVehicle } from "./vin.js";
 import { recordingSession, showRecordings } from "./recorder-view.js";
 import { faultCard } from "./fault-card.js";
-import { carForScan, carKey, dateKey, initialCar, loadCar, newCar, scanFaults, serviceReading, serviceSummary, statusSummary, storeCar, vehicleKey } from "./garage.js";
+import { carForScan, carKey, dateKey, initialCar, isPropulsionReport, loadCar, newCar, scanFaults, serviceReading, serviceSummary, statusSummary, storeCar, vehicleKey } from "./garage.js";
 
 const $ = id => document.getElementById(id);
 let storage;
@@ -29,7 +29,7 @@ function showProfileCoverage() {
   const box = $("profile-coverage");
   if (!$("reference-vehicles").open) return;
   box.replaceChildren();
-  const normalize = value => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const normalize = value => value.normalize("NFD").replace(/[\p{M}.-]/gu, "").toLowerCase();
   const words = normalize($("coverage-filter").value).trim().split(/\s+/);
   const matches = text => words.every(word => normalize(text).includes(word));
   const makes = Map.groupBy(transmissionProfiles, p => p.make);
@@ -41,21 +41,26 @@ function showProfileCoverage() {
     group.append(node("summary", make));
     const models = Map.groupBy(makes.get(make) || [], p => p.model);
     for (const model of [...models.keys()].sort((a, b) => a.localeCompare(b))) {
-      const years = new Set();
-      for (const p of models.get(model)) for (let y = p.years[0]; y <= p.years[1]; y++) years.add(y);
-      if (!matches([country, make, model, ...years].join(" "))) continue;
-      const ranges = [];
-      for (const year of [...years].sort((a, b) => a - b)) {
-        const range = ranges.at(-1);
-        if (range && range[1] + 1 === year) range[1] = year;
-        else ranges.push([year, year]);
+      const byRole = Map.groupBy(models.get(model), p => p.role || "Transmission");
+      for (const [role, profiles] of byRole) {
+        const years = new Set();
+        for (const p of profiles) for (let y = p.years[0]; y <= p.years[1]; y++) years.add(y);
+        if (!matches([country, make, model, ...profiles.map(p => p.vinModel), role, ...years].join(" "))) continue;
+        const ranges = [];
+        for (const year of [...years].sort((a, b) => a - b)) {
+          const range = ranges.at(-1);
+          if (range && range[1] + 1 === year) range[1] = year;
+          else ranges.push([year, year]);
+        }
+        const label = ranges.map(([a,b]) => a === b ? a : a + "–" + b).join(", ");
+        const kind = role === "Powertrain" ? " · Powertrain" : "";
+        group.append(node("p", model + kind + " · " + label, "small"));
       }
-      const label = ranges.map(([a,b]) => a === b ? a : a + "–" + b).join(", ");
-      group.append(node("p", model + " · " + label, "small"));
     }
     const ev = evCoverage.find(e => e.make === make);
-    if (ev && matches([country, make, ev.models].join(" "))) {
-      const line = node("p", ev.models + " · " + ev.detail + " ", "small");
+    if (ev && matches([country, make, ev.models, ...(ev.years || [])].join(" "))) {
+      const years = ev.years ? " · " + ev.years.join(", ") : "";
+      const line = node("p", ev.models + years + " · " + ev.detail + " ", "small");
       const source = node("a", "Reference");
       source.href = ev.source; source.target = "_blank"; source.rel = "noreferrer";
       line.append(source); group.append(line);
@@ -101,7 +106,7 @@ function showAlerts(car, faults) {
   for (const fault of faults) list.append(faultCard(fault, car.profile, $("online")));
   for (const line of controllerCoverage(car.report?.controllers)) list.append(node("p", line, "small"));
   if (!car.report && !car.alerts.length) list.append(node("p", "No warnings recorded.", "empty"));
-  if (car.report && !["zev", "ev-vcu"].includes(car.report.kind) && !faults.length) list.append(node("p", car.report.results.some(g => g.warning)
+  if (car.report && !isPropulsionReport(car.report) && !faults.length) list.append(node("p", car.report.results.some(g => g.warning)
     ? "Partial scan. Open Raw scan data for coverage."
     : "No emissions codes at last scan.", "empty"));
 }
@@ -204,7 +209,7 @@ function render() {
   $("profile-editor").hidden = demo;
   for (const [key, value] of Object.entries(p)) $("profile-form").elements[key].value = value;
   showAlerts(car, faults);
-  $("readiness").closest("section").hidden = ["zev", "ev-vcu"].includes(report?.kind);
+  $("readiness").closest("section").hidden = isPropulsionReport(report);
   showReadiness(report);
   showMode06(report);
   void showRecordings(vehicleKey(car), demo);
@@ -232,6 +237,7 @@ function render() {
       const row = node("div", m.role + " · ECU " + m.ecu + " · ", "coverage");
       if (m.via === "zev") row.append("Regulated UDS responder");
       else if (m.via === "profile") {
+        if (m.acronym) row.append(m.acronym + " · ");
         const source = node("a", "Reference vehicle" + (m.variant ? " · " + m.variant : ""));
         if (/^https:\/\//.test(m.source)) source.href = m.source;
         source.target = "_blank"; source.rel = "noreferrer"; row.append(source);
