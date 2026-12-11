@@ -1,3 +1,4 @@
+// IONIQ 6 address data adapted from OBDb contributors under CC BY-SA 4.0. See LICENSE.
 const ioniqSource = year => "https://github.com/OBDb/Hyundai-IONIQ-6/blob/b489ef9bdfab04705160d7dd8140d07d179285ea/tests/test_cases/" +
   year + "/commands/7E3.7EB.22E001.yaml";
 

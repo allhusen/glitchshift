@@ -9,7 +9,7 @@ import { hexId } from "./frames.js";
 import { lookupVin, validVehicle } from "./vin.js";
 import { recordingSession, showRecordings } from "./recorder-view.js";
 import { faultCard } from "./fault-card.js";
-import { carForScan, carKey, dateKey, initialCar, isPropulsionReport, loadCar, newCar, scanFaults, serviceReading, serviceSummary, statusSummary, storeCar, vehicleKey } from "./garage.js";
+import { carForScan, carKey, dateKey, initialCar, isPropulsionReport, loadCar, newCar, scanFaults, scanForExport, serviceReading, serviceSummary, statusSummary, storeCar, vehicleKey } from "./garage.js";
 
 const $ = id => document.getElementById(id);
 let storage;
@@ -492,8 +492,7 @@ $("save").addEventListener("click", () => {
   const report = active().report;
   if (!report) return;
   const vehicle = active().profile;
-  const profileInfo = report.identity?.vehicle ? { vehicleProfile: vehicle } : { ownerEnteredVehicle: vehicle };
-  const blob = new Blob([JSON.stringify({ ...report, ...profileInfo }, null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify(scanForExport(report, vehicle), null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;

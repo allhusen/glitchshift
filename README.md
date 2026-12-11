@@ -71,4 +71,12 @@ Wi-Fi readers using raw TCP need the local Node server on the reader’s network
 npm test
 ```
 
-Tests use simulated readers and provider responses. Vehicle and adapter behavior can vary. The scanner software is MIT-licensed. Model-year and controller address records adapted from OBDb are distributed under CC BY-SA 4.0. Glitchshift selected transmission-related observations, grouped model years and added adapter routing. Each record links to its source. [OBDb contributors](https://github.com/OBDb) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+The automated suite routes each catalog model year to a simulated controller and checks how Glitchshift handles valid faults, incomplete responses and conflicting controller identities. A successful hardware read requires the real vehicle to return a valid fault list. To validate a vehicle in the field, compare the reporting controller, full codes and statuses with a trusted diagnostic tool on the same vehicle before clearing anything.
+
+## Coverage sources and reuse
+
+Each vehicle profile links to its evidence. A model-year capture can establish that a controller returned gearbox data at an address. A manufacturer diagram can identify the controller directly. An adapter vendor may instead document a range of model years for a particular market or powertrain. Keep those distinctions when adding profiles. Record the vehicle, model year or documented range, protocol, controller address, and a source that supports them. For community captures, link the exact revision and check the returned address, service and parameter against the record.
+
+Glitchshift software uses the MIT license. The transmission and EV motor records adapted from OBDb contributors use CC BY-SA 4.0. Glitchshift selected measurements relevant to the powertrain, grouped years and added routing and coverage labels. [Project license](LICENSE) · [OBDb attribution guidance](https://github.com/OBDb#attributing-the-obdb-in-your-app) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+
+Use original explanations and link to manufacturer service information, diagnostic tool documentation and field reports. For third-party code, data compilations, text or artwork, establish permission to redistribute the material and preserve the applicable notices before including it. Search results serve as evidence for locally generated research summaries. Readers can open the cited publications for the originals.

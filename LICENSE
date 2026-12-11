@@ -20,9 +20,15 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Vehicle data attribution
+Vehicle catalog data
 
-Model-year and controller address data adapted from OBDb contributors
-(https://github.com/OBDb) in web/profiles/ are licensed under CC BY-SA 4.0
-(https://creativecommons.org/licenses/by-sa/4.0/). Source links accompany
-those records.
+OBDb contributors publish their diagnostic data at https://github.com/OBDb
+under Creative Commons Attribution-ShareAlike 4.0 International
+(https://creativecommons.org/licenses/by-sa/4.0/). Glitchshift selected
+controller observations, grouped model years, and added addressing and
+coverage labels. Glitchshift distributes its adapted OBDb records in
+web/profiles/ and web/ev-coverage.js under the same license. Each adapted
+record links to its source revision. The MIT license governs the software.
+
+Other vehicle references are credited in the relevant records. Their source
+publications remain subject to their respective rights and terms.

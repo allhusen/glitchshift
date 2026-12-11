@@ -107,6 +107,19 @@ export function scanFaults(report) {
   }
   return [...addControllerFaults(unique, report?.controllers), ...unique.values()];
 }
+export function scanForExport(report, vehicle) {
+  const profile = report.identity?.vehicle ? { vehicleProfile: vehicle } : { ownerEnteredVehicle: vehicle };
+  const result = { ...report, ...profile };
+  if (report.controllers?.modules?.some(m => m.source?.startsWith("https://github.com/OBDb/"))) {
+    result.profileDataAttribution = {
+      appliesTo: "Controller address and model-year data adapted from OBDb",
+      creator: "OBDb contributors", source: "https://github.com/OBDb",
+      license: "CC BY-SA 4.0", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/"
+    };
+  }
+  return result;
+}
+
 export function isPropulsionReport(report) {
   return ["zev", "ev-vcu", "ev-motor"].includes(report?.kind);
 }

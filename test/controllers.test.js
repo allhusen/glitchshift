@@ -115,6 +115,11 @@ test("catalog entries have bounded year ranges, known physical addresses and evi
   for (const p of transmissionProfiles) {
     assert.ok(p.make && p.model && /^https:\/\//.test(p.source));
     assert.ok(p.years.length === 2 && p.years.every(Number.isInteger) && p.years[0] <= p.years[1]);
+    if (p.source.startsWith("https://github.com/OBDb/")) {
+      const capture = new URL(p.source).pathname.match(/^\/OBDb\/[^/]+\/blob\/[0-9a-f]{40}\/tests\/test_cases\/(\d{4})\/commands\/[^/]+\.yaml$/);
+      assert.ok(capture, "OBDb evidence must link to a specific revision and capture");
+      assert.deepEqual(p.years, [Number(capture[1]), Number(capture[1])]);
+    }
     if (p.request) {
       assert.ok([6,8].includes(p.protocol));
       assert.match(p.request,/^[0-7][0-9A-F]{2}$/);

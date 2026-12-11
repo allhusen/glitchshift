@@ -108,7 +108,7 @@ test("online research retrieves diagnostic and price evidence, then cites the ac
   const other = validateInput({ ...input, code: "P1234", web: true });
   await assert.rejects(research(other, {}, call), /OLLAMA_API_KEY/);
   const report = await research(other, { OLLAMA_API_KEY: "sample" }, call);
-  assert.equal(report.sources.length, 1);
+  assert.deepEqual(report.sources, [{ title: "Vehicle bulletin", url: "https://example.org/bulletin" }]);
   assert.equal(calls.length, 3);
 });
 

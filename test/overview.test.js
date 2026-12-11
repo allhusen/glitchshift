@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { connectVehicle, MissingAdapter } from "../web/connect.js";
 import { demoLink, scan } from "../web/obd.js";
-import { carKey, initialCar, loadCar, newCar, scanFaults, serviceReading, serviceSummary, statusSummary, storeCar } from "../web/garage.js";
+import { carKey, initialCar, loadCar, newCar, scanFaults, scanForExport, serviceReading, serviceSummary, statusSummary, storeCar } from "../web/garage.js";
 
 function fakeReader(rate, audit, overrides = {}) {
   return {
@@ -119,4 +119,18 @@ test("a Wi-Fi endpoint that cannot identify an ELM reader receives no vehicle or
     return socket;
   }), WifiUnavailable);
   assert.deepEqual(cmds, ["ATI", "ATDPN"]);
+});
+
+test("exported reports credit adapted profile data and preserve the vehicle's own observations", () => {
+  const vehicle = { make: "Example", model: "Example" };
+  const module = { source: "https://github.com/OBDb/Example/blob/revision/sample", records: [] };
+  const report = { identity: { vehicle }, raw: [], controllers: { modules: [module] } };
+  const file = scanForExport(report, vehicle);
+  assert.equal(file.profileDataAttribution.creator, "OBDb contributors");
+  assert.equal(file.profileDataAttribution.license, "CC BY-SA 4.0");
+  assert.equal(file.controllers.modules[0].source, module.source);
+  assert.deepEqual(file.vehicleProfile, vehicle);
+  assert.ok(!("profileDataAttribution" in report));
+  const unprofiled = scanForExport({ raw: [] }, vehicle);
+  assert.deepEqual(unprofiled, { raw: [], ownerEnteredVehicle: vehicle });
 });
