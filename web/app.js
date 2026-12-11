@@ -2,6 +2,7 @@ import { demoLink, scan } from "./obd.js";
 import { connectVehicle, MissingAdapter } from "./connect.js";
 import { BluetoothReader } from "./bluetooth.js";
 import { liveDemo, recordLive } from "./live.js";
+import { evCoverage } from "./ev-coverage.js";
 import { transmissionProfiles } from "./profiles.js";
 import { controllerCoverage } from "./controllers.js";
 import { hexId } from "./frames.js";
@@ -24,22 +25,52 @@ function node(tag, value, cls) {
   if (cls) el.className = cls;
   return el;
 }
-$("reference-vehicles").addEventListener("toggle", () => {
+function showProfileCoverage() {
   const box = $("profile-coverage");
-  if (!$("reference-vehicles").open || box.childElementCount) return;
+  if (!$("reference-vehicles").open) return;
+  box.replaceChildren();
+  const normalize = value => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const words = normalize($("coverage-filter").value).trim().split(/\s+/);
+  const matches = text => words.every(word => normalize(text).includes(word));
   const makes = Map.groupBy(transmissionProfiles, p => p.make);
-  for (const make of [...makes.keys()].sort((a, b) => a.localeCompare(b))) {
+  const countries = new Map([...transmissionProfiles, ...evCoverage].map(row => [row.make, row.makeCountry]));
+  const byOrigin = [...countries].sort(([a, ca], [b, cb]) => ca.localeCompare(cb) || a.localeCompare(b));
+  let lastCountry;
+  for (const [make, country] of byOrigin) {
     const group = node("details", "");
     group.append(node("summary", make));
-    const models = Map.groupBy(makes.get(make), p => p.model);
+    const models = Map.groupBy(makes.get(make) || [], p => p.model);
     for (const model of [...models.keys()].sort((a, b) => a.localeCompare(b))) {
-      const entries = models.get(model).sort((a, b) => a.years[0] - b.years[0]);
-      const years = entries.map(({ years: [start, end] }) => start === end ? start : start + "–" + end);
-      group.append(node("p", model + " · " + years.join(", "), "small"));
+      const years = new Set();
+      for (const p of models.get(model)) for (let y = p.years[0]; y <= p.years[1]; y++) years.add(y);
+      if (!matches([country, make, model, ...years].join(" "))) continue;
+      const ranges = [];
+      for (const year of [...years].sort((a, b) => a - b)) {
+        const range = ranges.at(-1);
+        if (range && range[1] + 1 === year) range[1] = year;
+        else ranges.push([year, year]);
+      }
+      const label = ranges.map(([a,b]) => a === b ? a : a + "–" + b).join(", ");
+      group.append(node("p", model + " · " + label, "small"));
     }
-    box.append(group);
+    const ev = evCoverage.find(e => e.make === make);
+    if (ev && matches([country, make, ev.models].join(" "))) {
+      const line = node("p", ev.models + " · " + ev.detail + " ", "small");
+      const source = node("a", "Reference");
+      source.href = ev.source; source.target = "_blank"; source.rel = "noreferrer";
+      line.append(source); group.append(line);
+    }
+    if (group.childElementCount > 1) {
+      if (lastCountry !== country) box.append(node("h3", country));
+      lastCountry = country;
+      group.open = words.some(Boolean);
+      box.append(group);
+    }
   }
-});
+  if (!box.childElementCount) box.append(node("p", "No matching profile. Automatic controller discovery may still work.", "small"));
+}
+$("reference-vehicles").addEventListener("toggle", showProfileCoverage);
+$("coverage-filter").addEventListener("input", showProfileCoverage);
 function saveOwner() {
   if (demo) return;
   try { storeCar(storage, owner); }
@@ -70,7 +101,7 @@ function showAlerts(car, faults) {
   for (const fault of faults) list.append(faultCard(fault, car.profile, $("online")));
   for (const line of controllerCoverage(car.report?.controllers)) list.append(node("p", line, "small"));
   if (!car.report && !car.alerts.length) list.append(node("p", "No warnings recorded.", "empty"));
-  if (car.report && !faults.length) list.append(node("p", car.report.results.some(g => g.warning)
+  if (car.report && !["zev", "ev-vcu"].includes(car.report.kind) && !faults.length) list.append(node("p", car.report.results.some(g => g.warning)
     ? "Partial scan. Open Raw scan data for coverage."
     : "No emissions codes at last scan.", "empty"));
 }
@@ -173,6 +204,7 @@ function render() {
   $("profile-editor").hidden = demo;
   for (const [key, value] of Object.entries(p)) $("profile-form").elements[key].value = value;
   showAlerts(car, faults);
+  $("readiness").closest("section").hidden = ["zev", "ev-vcu"].includes(report?.kind);
   showReadiness(report);
   showMode06(report);
   void showRecordings(vehicleKey(car), demo);
@@ -198,7 +230,8 @@ function render() {
     $("raw-log").textContent = rawLog(report.raw);
     for (const m of report.controllers?.modules ?? []) {
       const row = node("div", m.role + " · ECU " + m.ecu + " · ", "coverage");
-      if (m.via === "profile") {
+      if (m.via === "zev") row.append("Regulated UDS responder");
+      else if (m.via === "profile") {
         const source = node("a", "Reference vehicle" + (m.variant ? " · " + m.variant : ""));
         if (/^https:\/\//.test(m.source)) source.href = m.source;
         source.target = "_blank"; source.rel = "noreferrer"; row.append(source);
@@ -357,7 +390,7 @@ async function runScan(pair = false, chooseBle = false) {
     owner.report = { ...report, source: "vehicle", connection };
     saveOwner();
     render();
-    progress((report.readiness?.warning || report.controllers?.modules.some(m => m.state !== "read") || report.results.some(g => g.warning) ? "Partial scan." : "Scan complete.") +
+    progress((report.readiness?.warning || (report.kind === "zev" && report.controllers?.reason) || report.controllers?.modules.some(m => m.state !== "read") || report.results.some(g => g.warning) ? "Partial scan." : "Scan complete.") +
       (connection === "wifi" ? " You can rejoin your usual Wi-Fi for online research." : ""));
   } catch (error) {
     $("pair").hidden = ble || !navigator.serial || !(pair || error instanceof MissingAdapter);

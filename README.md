@@ -27,11 +27,19 @@ Open [the local dashboard](http://127.0.0.1:8765/) in desktop Chrome. Connect an
 
 ### Transmission and powertrain coverage
 
-On classic 11-bit and 29-bit CAN, **Scan vehicle** asks the responding controllers for their names (Mode 09, InfoType 0A). It reads enhanced fault records from controllers that identify themselves as transmission or powertrain modules. This path works offline and across makes. If a controller omits its name, a matching model, year and active protocol can supply a documented address to try. The report labels that response **Profiled controller** and links to the reference vehicle. Model and year come from the VIN lookup or a saved profile for the same VIN. Engine, gearbox and market variants can differ. Open **Which systems can I scan? → Vehicle profiles by make** to see model years.
+On classic 11-bit and 29-bit CAN, **Scan vehicle** asks the responding controllers for their names (Mode 09, InfoType 0A). It reads enhanced fault records from controllers that identify themselves as transmission or powertrain modules. This path works offline and across makes. If a controller omits its name, a matching model, year and active protocol can supply a documented address to try. The report labels that response **Profiled controller** and links to the reference vehicle. Model and year come from the VIN lookup or a saved profile for the same VIN. Engine, gearbox and market variants can differ. Open **Which systems can I scan? → Vehicle profiles** to search by country, make, model or year. Countries identify each make’s origin.
 
 A complete enhanced response includes the controller address, event ID and status. If the controller accepts only emissions requests, the report shows which stored, pending or permanent groups it answered. Missing or incomplete responses are shown separately from a successful read with zero faults. A private-format event keeps its raw ID until a matching definition is available.
 
+Glitchshift also reads confirmed and pending regulated **EV propulsion faults** when a controller identifies SAE J1979-3 on an established classic CAN connection. Coverage is decided from the controller’s protocol and market replies. A vehicle that requires Ethernet diagnostics needs a different interface. The XPeng G6 also has a documented vehicle-control address that Glitchshift can try after identification. Its inverter fault access is unverified. The coverage browser includes EV notes for Tesla, BYD and Rivian. [SAE J1979-3](https://doi.org/10.4271/J1979-3_202310) · [XPeng G6 measurements](https://github.com/stevelea/xpcardata/blob/main/docs/XPENG_G6_PIDs.md)
+
+Some BMW and MINI gearboxes require an adapter that accepts extended ISO-TP addressing and configurable flow control. A reader that declines setup shows the controller as unavailable.
+
 The standard emissions scan also supports legacy OBD-II protocols. Enhanced K-line, CAN FD, DoIP, ABS, airbags and gateway-protected functions are outside this release. Owners can track service intervals manually. [SAE J1979](https://doi.org/10.4271/J1979_201702) · [ISO 14229](https://www.iso.org/standard/87962.html) · [ELM327 adapter addressing](https://www.elmelectronics.com/wp-content/uploads/2016/07/ELM327DSH.pdf)
+
+### Vehicle safety
+
+Scan while parked with a compatible diagnostic adapter. Glitchshift requests diagnostic information and configures the reader. The vehicle-command allowlist excludes fault clearing, programming, actuator control and service resets. Updating an interval in the dashboard changes the local record only. Unplug the reader after use to limit draw on the vehicle’s low-voltage battery. Fault clearing and vehicle service-interval resets are planned for a future release. Hardware testing is pending. [Veepeak adapter guidance](https://veepeak.com/products/obdcheck-ble)
 
 ## Live recording
 
@@ -63,4 +71,4 @@ Wi-Fi readers using raw TCP need the local Node server on the reader’s network
 npm test
 ```
 
-Tests use simulated readers and provider responses. Vehicle and adapter behavior can vary. Glitchshift is released under the MIT license.
+Tests use simulated readers and provider responses. Vehicle and adapter behavior can vary. The scanner software is MIT-licensed. Model-year and controller address records adapted from OBDb are distributed under CC BY-SA 4.0. Glitchshift selected transmission-related observations, grouped model years and added adapter routing. Each record links to its source. [OBDb contributors](https://github.com/OBDb) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)

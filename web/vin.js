@@ -45,6 +45,8 @@ export async function lookupVin(vin, request = fetch) {
   const vehicle = { year: row.ModelYear?.trim(), make: row.Make?.trim(), model: row.Model?.trim() };
   if (!validVehicle(vehicle)) return null;
   if (row.TransmissionStyle) vehicle.transmission = row.TransmissionStyle.trim();
+  const series = [row.Series, row.Series2, row.Trim, row.Trim2].filter(v => typeof v === "string" && v.trim()).join(" ").slice(0, 160);
+  if (series) vehicle.series = series;
   return vehicle;
 }
 

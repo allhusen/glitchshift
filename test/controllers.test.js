@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { controllerCommand, controllerCoverage, readControllers } from "../web/controllers.js";
+import { evCoverage } from "../web/ev-coverage.js";
 import { transmissionProfiles } from "../web/profiles.js";
 import { demoLink, scan } from "../web/obd.js";
 import { scanFaults } from "../web/garage.js";
@@ -134,7 +135,10 @@ test("catalog entries have bounded year ranges, known physical addresses and evi
 test("every catalog model year selects its documented address and accepts a simulated controller reply", async () => {
   for (const p of transmissionProfiles) {
     for (let year = p.years[0]; year <= p.years[1]; year++) {
-      const link = reader({ "1901AF": p.ecu + " 06 59 01 AF 00 00 01", "1902AF": p.ecu + " 07 59 02 AF 07 30 01 08" });
+      const count = p.rxAddress ? p.ecu + " " + p.rxAddress + " 06 59 01 AF 00 00 01" : p.ecu + " 06 59 01 AF 00 00 01";
+      const list = p.rxAddress ? p.ecu + " " + p.rxAddress + " 10 07 59 02 AF 07 30\r" + p.ecu + " " + p.rxAddress + " 21 01 08" :
+        p.ecu + " 07 59 02 AF 07 30 01 08";
+      const link = reader({ "1901AF": count, "1902AF": list });
       const result = await readControllers(link, p.protocol, { make:p.make, model:p.model, year:String(year) });
       const module = result.modules.find(m => m.ecu === p.ecu);
       assert.equal(module?.records?.[0].fullCode, "P073001", [p.make,p.model,year].join(" "));
@@ -153,4 +157,38 @@ test("a stale garage profile cannot target a different VIN during an offline sca
   cmds.length = 0;
   await scan(link, { ...known, knownVin:"ZZZTEST10LA000001" }, undefined, async () => null);
   assert.ok(cmds.includes("ATSH701"));
+});
+
+test("extended addressing requires the adapter to accept the receiver byte and every frame to match it", async () => {
+  const p = transmissionProfiles.find(p => p.txAddress);
+  const vehicle = { make:p.make, model:p.model, year:String(p.years[0]) };
+  const rejected = reader({ ATCERF1:"?" });
+  assert.equal((await readControllers(rejected, p.protocol, vehicle)).modules[0].state, "unavailable");
+  assert.ok(!rejected.commands.includes("1901AF") && !rejected.commands.includes("1902AF"));
+  assert.ok(rejected.commands.includes("ATFCSD18300000"));
+  const wrongAddress = reader({ "1902AF":p.ecu + " 18 03 59 02 AF" });
+  assert.equal((await readControllers(wrongAddress, p.protocol, vehicle)).modules[0].state, "unavailable");
+});
+
+test("a VIN family model needs its recorded series before selecting the truck profile", async () => {
+  const p = transmissionProfiles.find(p => p.vinModel && p.seriesToken);
+  const v = { make:p.make, model:p.vinModel, year:String(p.years[0]) };
+  const noTrim = await readControllers(reader(),p.protocol,v);
+  assert.ok(!noTrim.modules.some(m => m.source === p.source));
+  const fit = await readControllers(reader(),p.protocol,{...v,series:"Truck / " + p.seriesToken});
+  assert.ok(fit.modules.some(m => m.source === p.source));
+});
+
+
+test("make origins include EV notes and keep country searches distinct", () => {
+  const origins = new Map();
+  for (const { make, makeCountry } of [...transmissionProfiles, ...evCoverage]) {
+    assert.ok(makeCountry);
+    if (origins.has(make)) assert.equal(origins.get(make), makeCountry);
+    origins.set(make, makeCountry);
+  }
+  const makesIn = country => [...origins].filter(([, origin]) => country === origin).map(([make]) => make).sort();
+  assert.deepEqual(makesIn("China"), ["BYD", "Geely", "XPeng"]);
+  assert.deepEqual(makesIn("South Korea"), ["Genesis", "Hyundai", "Kia"]);
+  assert.ok(makesIn("Japan").includes("Toyota"));
 });

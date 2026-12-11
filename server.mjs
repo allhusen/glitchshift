@@ -11,8 +11,11 @@ const files = new Map([["/", ["index.html", "text/html"]], ["/app.js", ["app.js"
   ["/obd.js", ["obd.js", "text/javascript"]], ["/references.js", ["references.js", "text/javascript"]],
   ["/connect.js", ["connect.js", "text/javascript"]], ["/bluetooth.js", ["bluetooth.js", "text/javascript"]], ["/garage.js", ["garage.js", "text/javascript"]],
   ["/style.css", ["style.css", "text/css"]], ["/fault-card.js", ["fault-card.js", "text/javascript"]]]);
-for (const name of ["frames", "mode06", "live", "recordings", "recorder-view", "vin", "controllers", "profiles", "profiles/north-america", "profiles/japan-korea", "profiles/europe", "profiles/additional-markets"]) {
+for (const name of ["frames", "mode06", "live", "recordings", "recorder-view", "vin", "controllers", "profiles", "ev-coverage", "zev"]) {
   files.set("/" + name + ".js", [name + ".js", "text/javascript"]);
+}
+for (const name of ["china", "czechia", "france", "germany", "italy", "japan", "south-korea", "spain", "sweden", "united-kingdom", "united-states", "observations"]) {
+  files.set("/profiles/" + name + ".js", ["profiles/" + name + ".js", "text/javascript"]);
 }
 export function createServer(wifiReader = scanWifi) {
   let wifiBusy = false;
@@ -59,7 +62,7 @@ export function createServer(wifiReader = scanWifi) {
             profile.knownVin = values.knownVin;
             if (validVehicle(values.knownVehicle)) {
               const { year, make, model, transmission } = values.knownVehicle;
-              profile.knownVehicle = { year, make, model, transmission: typeof transmission === "string" ? transmission : "" };
+              profile.knownVehicle = { year, make, model, series: typeof values.knownVehicle.series === "string" ? values.knownVehicle.series.slice(0, 160) : "", transmission: typeof transmission === "string" ? transmission : "" };
             }
           }
         } catch { return json(400, { error: "Invalid vehicle details." }); }

@@ -1,3 +1,5 @@
+import { readZev, zevResponders } from "./zev.js";
+import { evCoverage, g6Controller } from "./ev-coverage.js";
 import { lines, hexBytes, canFrames, dtc, decodeCodePackets } from "./frames.js";
 import { controllerCommand, readControllers } from "./controllers.js";
 import { readMode06 } from "./mode06.js";
@@ -110,7 +112,7 @@ export async function scan(adapter, profile, progress = () => {}, resolveVin = l
   }
 }
 
-export async function initialize(link) {
+export async function initialize(link, { scanControllers = false } = {}) {
   const ask = async cmd => lines(await link.command(cmd), cmd);
   const ok = async cmd => {
     if (!(await ask(cmd)).includes("OK")) throw Error("Adapter rejected " + cmd);
@@ -118,8 +120,9 @@ export async function initialize(link) {
   const version = (await ask("ATZ")).join(" ").slice(0, 80);
   for (const cmd of ["ATD", "ATE0", "ATL0", "ATS1", "ATH0", "ATSP0"]) await ok(cmd);
   const maps = (await ask("0100")).filter(r => /^41 00(?: [0-9A-F]{2}){4}$/.test(r)).map(r => hexBytes(r.split(" ").slice(2)));
-  if (!maps.length) throw Error("No OBD-II response. Park, switch the ignition on, and check the diagnostic adapter.");
+  if (!maps.length && !scanControllers) throw Error("No OBD-II response. Park, switch the ignition on, and check the diagnostic adapter.");
   const protocol = Number((await ask("ATDPN")).join("").match(/^A?([1-9])$/)?.[1]);
+  if (!maps.length && !(protocol >= 6 && protocol <= 9)) throw Error("No OBD-II response on an established CAN connection. Check vehicle and adapter compatibility.");
   if (!protocols[protocol]) throw Error("Unsupported OBD protocol");
   if (protocol >= 6) {
     for (const cmd of ["ATCAF1", "ATCFC1", "ATD0", "ATH1"]) await ok(cmd);
@@ -127,8 +130,49 @@ export async function initialize(link) {
   return { version, protocol, maps };
 }
 
+async function restoreCanScan(link, protocol) {
+  // Physical EV reads restore the adapter defaults. Reopen ordinary discovery
+  // only on the protocol this vehicle negotiated before the market check.
+  if (link.failed) return false;
+  try { return (await initialize(link, { scanControllers: true })).protocol === protocol; }
+  catch { return false; }
+}
+
+async function scanZev(link, profile, protocol, version, resolveVin, priorIdentity) {
+  if (protocol < 6 || protocol > 9 || link.failed) return null;
+  let responders;
+  try { responders = zevResponders(await link.command("22F810"), protocol); }
+  catch { return null; }
+  if (!responders.length) return null;
+  const { modules, identity, reason } = await readZev(link, protocol, responders);
+  let vehicle = identity;
+  if (priorIdentity?.vin && identity.vin && priorIdentity.vin !== identity.vin) vehicle = { state: "conflict" };
+  else if (identity.state !== "conflict" && priorIdentity?.state === "conflict") vehicle = priorIdentity;
+  else if (identity.state !== "conflict" && priorIdentity?.vin && (!identity.vin || priorIdentity.vin === identity.vin)) vehicle = priorIdentity;
+  if (!vehicle.vehicle) vehicle = await identifyVehicle(vehicle, resolveVin, profile);
+  return { adapter: version, protocol: protocols[protocol], time: new Date().toISOString(), kind: "zev",
+    results: [], frames: [], controllers: { modules, reason }, identity: vehicle };
+}
+
+async function readWithoutEmissions(link, profile, protocol, version, progress, resolveVin) {
+  progress("Checking for electric propulsion diagnostics…");
+  const zev = await scanZev(link, profile, protocol, version, resolveVin);
+  if (zev?.controllers.modules.length) return zev;
+  if (zev && !await restoreCanScan(link, protocol)) throw Error(zev.controllers.reason || "EV propulsion scan unavailable.");
+  // An owner-entered or cached profile must refer to the VIN on this connection.
+  const identity = await identifyVehicle(await readVin(link, protocol), resolveVin, profile);
+  const vehicle = identity.vehicle ?? (identity.vin && identity.vin === profile?.knownVin ? profile : null);
+  if (g6Controller(vehicle, protocol)) {
+    const controllers = await readControllers(link, protocol, vehicle);
+    return { adapter: version, protocol: protocols[protocol], time: new Date().toISOString(), kind: "ev-vcu",
+      results: [], frames: [], controllers, identity };
+  }
+  throw Error(zev?.controllers.reason || "No OBD-II response or supported propulsion scan on this connection. Check the vehicle coverage list.");
+}
+
 async function readVehicle(link, profile, progress, resolveVin) {
-  const { version, protocol } = await initialize(link);
+  const { version, protocol, maps } = await initialize(link, { scanControllers: true });
+  if (!maps.length) return readWithoutEmissions(link, profile, protocol, version, progress, resolveVin);
   const results = [];
   for (const [mode, name] of Object.entries(groups)) {
     try {
@@ -152,13 +196,22 @@ async function readVehicle(link, profile, progress, resolveVin) {
   const mode06 = await readMode06(link, protocol);
   const report = { adapter: version, protocol: protocols[protocol], time: new Date().toISOString(),
     results, frames, readiness, mode06, identity: await identification };
+  if (evCoverage.some(e => e.make.toLowerCase() === report.identity.vehicle?.make.toLowerCase())) {
+    const ev = await scanZev(link, profile, protocol, version, resolveVin, report.identity);
+    if (ev) {
+      const combined = { ...report, identity: ev.identity, controllers: ev.controllers };
+      if (ev.controllers.modules.length || !await restoreCanScan(link, protocol)) return combined;
+      const vin = await readVin(link, protocol);
+      if (!vin.vin || vin.vin !== report.identity.vin) return combined;
+    }
+  }
   progress("Checking powertrain controllers…");
   report.controllers = await readControllers(link, protocol, report.identity.vehicle ??
       (report.identity.vin && report.identity.vin === profile?.knownVin ? profile : null));
   return report;
 }
 
-const scanCommands = new Set(["ATI", "ATZ", "ATD", "ATE0", "ATL0", "ATS1", "ATH0", "ATSP0", "0100", "0101",
+const scanCommands = new Set(["22F810", "22F41C", "22F802", "1942330802", "1942330402", "ATI", "ATZ", "ATD", "ATE0", "ATL0", "ATS1", "ATH0", "ATSP0", "0100", "0101",
   "ATDPN", "ATCAF1", "ATCFC1", "ATD0", "ATH1",
   "0104", "0105", "0106", "0107", "010C", "010D", "0111", "0902", ...Object.keys(groups), "020200", ...Object.keys(snapshotFields)]);
 

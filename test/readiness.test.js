@@ -47,5 +47,5 @@ test("raw records retain literal replies and transport errors without affecting 
   assert.deepEqual(report.readiness.controllers, []);
   assert.ok(report.results[0].codes.length);
   await assert.rejects(scan({ command: cmd => cmd === "0100" ? "NO DATA" : demoLink.command(cmd) }),
-    e => e.raw.at(-1).response === "NO DATA");
+    e => e.raw.find(entry => entry.command === "0100")?.response === "NO DATA");
 });

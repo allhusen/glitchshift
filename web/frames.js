@@ -8,25 +8,29 @@ export function hexBytes(tokens) {
   return tokens.map(t => parseInt(t, 16));
 }
 
-export function canFrames(rows, extended) {
+export function canFrames(rows, extended, rxAddress) {
   const sessions = new Map(), messages = [];
+  const capacity = rxAddress ? 6 : 7;
   for (const row of rows) {
     const tokens = row.split(/\s+/);
     const id = extended && tokens[0].length === 2 ? tokens.splice(0, 4).join("") : tokens.shift();
     if (!(extended ? /^[\dA-F]{8}$/ : /^[\dA-F]{3}$/).test(id)) throw Error("Invalid CAN header");
-    const [pci, ...rest] = hexBytes(tokens);
+    const data = hexBytes(tokens);
+    if (rxAddress && data.shift() !== parseInt(rxAddress, 16)) throw Error("Unexpected ISO-TP receiver address");
+    if (!data.length) throw Error("Missing ISO-TP frame");
+    const [pci, ...rest] = data;
     const type = pci >> 4, nibble = pci & 15;
-    if (rest.length > 7) throw Error("Unexpected CAN frame length");
+    if (rest.length > capacity) throw Error("Unexpected CAN frame length");
     if (type === 0) {
       if (sessions.has(id) || !nibble || rest.length < nibble) throw Error("Incomplete CAN message");
       messages.push({ ecu: id, bytes: rest.slice(0, nibble) });
     } else if (type === 1) {
       const size = nibble * 256 + rest[0];
-      if (sessions.has(id) || rest.length !== 7 || size < 8) throw Error("Invalid multi-frame header");
+      if (sessions.has(id) || rest.length !== capacity || size <= capacity) throw Error("Invalid multi-frame header");
       sessions.set(id, { size, bytes: rest.slice(1), next: 1 });
     } else if (type === 2) {
       const part = sessions.get(id);
-      if (!part || nibble !== part.next || rest.length < Math.min(7, part.size - part.bytes.length)) {
+      if (!part || nibble !== part.next || rest.length < Math.min(capacity, part.size - part.bytes.length)) {
         throw Error("Missing or out-of-order CAN frame");
       }
       part.bytes.push(...rest);
@@ -41,12 +45,12 @@ export function canFrames(rows, extended) {
   return messages;
 }
 
-export function packets(raw, cmd, protocol) {
+export function packets(raw, cmd, protocol, rxAddress) {
   const rows = lines(raw, cmd);
   if (!rows.length || rows.some(r => /NO DATA|ERROR|STOPPED|UNABLE|BUFFER FULL|BUS BUSY|\?/.test(r))) {
     throw Error("No complete reply to " + cmd);
   }
-  return protocol >= 6 ? canFrames(rows, protocol === 7 || protocol === 9)
+  return protocol >= 6 ? canFrames(rows, protocol === 7 || protocol === 9, rxAddress)
     : rows.map(row => ({ ecu: null, bytes: hexBytes(row.split(/\s+/)) }));
 }
 
