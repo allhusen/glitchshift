@@ -1,0 +1,467 @@
+import { demoLink, scan } from "./obd.js";
+import { connectVehicle, MissingAdapter } from "./connect.js";
+import { BluetoothReader } from "./bluetooth.js";
+import { liveDemo, recordLive } from "./live.js";
+import { hexId } from "./frames.js";
+import { lookupVin, validVehicle } from "./vin.js";
+import { recordingSession, showRecordings } from "./recorder-view.js";
+import { faultCard } from "./fault-card.js";
+import { carForScan, carKey, dateKey, initialCar, loadCar, newCar, scanFaults, serviceReading, serviceSummary, statusSummary, storeCar, vehicleKey } from "./garage.js";
+
+const $ = id => document.getElementById(id);
+let storage;
+try { storage = window.localStorage; } catch { /* Storage may be unavailable in private contexts. */ }
+const bleReader = new BluetoothReader(navigator.bluetooth, storage);
+const modeKey = "glitchshift-odb.reader-mode";
+let owner = newCar(), exampleCar = null, demo = false, busy = false;
+let localBridge = false, recordingControl, currentRecording;
+const active = () => demo ? exampleCar : owner;
+function node(tag, value, cls) {
+  const el = document.createElement(tag);
+  el.textContent = value;
+  if (cls) el.className = cls;
+  return el;
+}
+function saveOwner() {
+  if (demo) return;
+  try { storeCar(storage, owner); }
+  catch {
+    $("storage-note").hidden = false;
+    $("storage-note").textContent = "Browser storage is unavailable. Your changes will last for this tab session.";
+  }
+}
+function addAction(parent, title, fn) {
+  const button = node("button", title, "action-link");
+  button.type = "button";
+  button.addEventListener("click", fn);
+  parent.append(button);
+}
+function showAlerts(car, faults) {
+  const list = $("alerts");
+  list.replaceChildren();
+  for (const [index, message] of car.alerts.entries()) {
+    const row = node("article", "", "alert owner-alert");
+    row.append(node("span", demo ? "Example warning" : "Reported by you", "origin"), node("h3", message));
+    if (!demo) addAction(row, "Mark resolved", () => {
+      if (busy) return;
+      owner.alerts.splice(index, 1);
+      saveOwner(); render();
+    });
+    list.append(row);
+  }
+  for (const fault of faults) list.append(faultCard(fault, car.profile, $("online")));
+  if (!car.report && !car.alerts.length) list.append(node("p", "No warnings recorded.", "empty"));
+  if (car.report && !faults.length) list.append(node("p", car.report.results.some(g => g.warning)
+    ? "Partial scan. Open Raw scan data for coverage."
+    : "No emissions codes at last scan.", "empty"));
+}
+function serviceFields() {
+  const fields = $("service-form").elements;
+  const reading = active().intervals[fields.service.value];
+  fields.recorded.max = dateKey();
+  fields.recorded.value = reading?.recorded || dateKey();
+  fields.days.value = reading?.days ?? "";
+  fields.distance.value = reading?.distance ?? "";
+  fields.unit.value = reading?.unit ?? "mi";
+  $("service-error").textContent = "";
+}
+function rawLog(entries) {
+  return entries?.map(e => [e.time + "  → " + e.command,
+    e.error ? "Error · " + e.error : e.response.replace(/\r\n?/g, "\n").trimEnd()].join("\n")).join("\n\n") || "Scan again to capture raw data.";
+}
+function showReadiness(report) {
+  const box = $("readiness");
+  box.replaceChildren();
+  const result = report?.readiness;
+  if (!result?.controllers.length) {
+    box.append(node("p", result?.warning || "Scan vehicle to check its emissions monitors.", "muted"));
+    return;
+  }
+  if (result.warning) box.append(node("p", result.warning, "muted"));
+  for (const [index, ctl] of result.controllers.entries()) {
+    const supported = ctl.monitors.filter(m => m.status !== "Not supported");
+    const incomplete = supported.filter(m => m.status === "Incomplete");
+    const summary = !supported.length ? "No supported monitors reported" :
+      incomplete.length ? incomplete.length + " incomplete · " + incomplete.map(m => m.name).join(", ") : "All supported monitors complete";
+    box.append(node("strong", summary, incomplete.length ? "incomplete" : ""));
+    box.append(node("p", "Check-engine light commanded " + (ctl.mil ? "on" : "off") + " · " + ctl.dtcCount + " stored emissions " + (ctl.dtcCount === 1 ? "code" : "codes")));
+    const detail = node("details", "");
+    detail.append(node("summary", "Monitor results · " + (ctl.ecu ? "ECU " + ctl.ecu : "Controller " + (index + 1))));
+    const list = node("dl", "", "monitor-list");
+    for (const m of ctl.monitors) list.append(node("dt", m.name), node("dd", m.status, m.status === "Incomplete" ? "incomplete" : ""));
+    detail.append(list);
+    box.append(detail);
+  }
+  box.append(node("p", "OBD self-tests since codes were cleared. Official inspection requirements vary by location.", "small"));
+}
+function showMode06(report) {
+  const box = $("mode06");
+  box.replaceChildren();
+  if (!report) return;
+  const result = report.mode06;
+  if (!result || result.state === "unavailable") {
+    box.append(node("p", result ? "Mode 06 test results unavailable." : "Scan again to check for Mode 06 results.", "muted"));
+    return;
+  }
+  const tests = result.tests, failed = tests.filter(t => t.status === "Outside limits");
+  const rated = tests.filter(t => t.status === "Within limits").length;
+  const heading = failed.length ? failed.length + " outside limits · " + [...new Set(failed.map(t => t.name))].join(", ")
+    : rated ? rated + " within limits" : tests.length ? "No rated tests" : "No tests reported";
+  box.append(node("strong", heading, failed.length ? "incomplete" : ""));
+  const unrated = tests.length - failed.length - rated;
+  const detail = node("details");
+  detail.append(node("summary", "Mode 06 results · " + tests.length));
+  if (result.state === "partial" || unrated) box.append(node("p", [result.state === "partial" && "Partial results", unrated && (unrated + " unrated or incomplete")].filter(Boolean).join(" · "), "small"));
+  for (const t of [...failed, ...tests.filter(t => t.status !== "Outside limits")]) {
+    const row = node("div", "", "monitor-test");
+    const limits = t.min == null ? "maximum " + t.max : t.max == null ? "minimum " + t.min : "range " + t.min + " to " + t.max;
+    row.append(node("b", t.name + " · " + t.status), node("div", t.value + " " + t.unit + " · " + limits + " " + t.unit));
+    row.append(node("div", [[t.mid,"MID"], [t.tid,"TID"], [t.cid,"CID"], [t.scale,"Scale"]].filter(([id]) => id != null)
+      .map(([id,label]) => label + " $" + hexId(id)).concat(t.ecu ? ["ECU " + t.ecu] : []).join(" · "), "small"));
+    detail.append(row);
+  }
+  for (const message of result.warnings) detail.append(node("p", message, "small"));
+  box.append(detail);
+}
+function render() {
+  const car = active(), p = car.profile, report = car.report;
+  const faults = scanFaults(report);
+  const profileName = [p.year, p.make, p.model].filter(Boolean).join(" ");
+  const identity = report?.identity;
+  const detected = identity?.vehicle;
+  $("vehicle-name").textContent = detected ? [detected.year, detected.make, detected.model].join(" ") :
+    demo ? profileName : report ? "Scan results" : "My vehicle";
+  const label = [];
+  if (identity?.vin) label.push((identity.vehicle ? "Identified by VIN at last scan" : "VIN read") + " · …" + identity.vin.slice(-6));
+  if (identity?.state === "read") label.push("Year, make and model lookup unavailable");
+  if (identity?.state === "unavailable") label.push("VIN unavailable");
+  if (identity?.state === "conflict") label.push("Controllers reported different VINs");
+  if (!demo && profileName && !identity?.vehicle) label.push("Saved profile · " + profileName);
+  $("profile-label").textContent = label.join(" · ");
+  $("profile-label").hidden = !label.length;
+  $("retry-vin").hidden = demo || identity?.state !== "read";
+  $("status-title").textContent = statusSummary(car);
+  document.querySelector(".intro").dataset.alert = String(car.alerts.length > 0 || faults.length > 0);
+  $("last-scan").hidden = !report && !car.alerts.length;
+  $("last-scan").textContent = report ? (demo ? "Example scan · " : "Last scan · ") + new Date(report.time).toLocaleString() : "No vehicle scan yet";
+  $("demo-label").hidden = !demo;
+  $("demo").hidden = demo;
+  $("adapter-help").hidden = $("reader-mode").hidden = demo;
+  $("connect").textContent = demo ? "Run demo scan" : "Scan vehicle";
+  $("record-start").textContent = demo ? "Start demo recording" : "Start recording";
+  $("alert-editor").hidden = $("service-editor").hidden = demo;
+  for (const id of ["alert-editor", "service-editor", "profile-editor"]) $(id).open = false;
+  $("profile-editor").hidden = demo;
+  for (const [key, value] of Object.entries(p)) $("profile-form").elements[key].value = value;
+  showAlerts(car, faults);
+  showReadiness(report);
+  showMode06(report);
+  void showRecordings(vehicleKey(car), demo);
+  $("services").replaceChildren();
+  for (const [key, title] of [["oil", "Oil change"], ["inspection", "Inspection"]]) {
+    const reading = car.intervals[key];
+    const item = serviceSummary(reading);
+    const row = node(reading ? "details" : "div", "", "interval");
+    const line = reading ? node("summary", "", "interval-line") : row;
+    if (!reading) row.classList.add("interval-line");
+    const value = node("span", reading ? item.headline : "Unknown", item.due ? "reading warning" : "reading");
+    if (item.distanceSnapshot) value.append(node("small", item.distanceSnapshot, "origin"));
+    line.append(node("strong", title), value);
+    if (reading) row.append(line, node("p", item.detail), node("small", item.source, "origin"));
+    $("services").append(row);
+  }
+  serviceFields();
+  $("scan-details").hidden = !report;
+  $("coverage").replaceChildren();
+  if (report) {
+    const transports = { usb: "USB", wifi: "Wi-Fi", ble: "Bluetooth LE" };
+    $("scan-meta").textContent = [demo ? "Example" : transports[report.connection], report.adapter, report.protocol, identity?.vin && "VIN " + identity.vin].filter(Boolean).join(" · ");
+    $("raw-log").textContent = rawLog(report.raw);
+    for (const g of report.results) $("coverage").append(node("div", g.name + " · " + (g.warning || g.codes.length + " reported"), "coverage"));
+  }
+}
+function lockScan(locked) {
+  busy = locked;
+  for (const id of ["connect", "pair", "demo", "back", "reader-mode", "choose-ble", "record-start", "record-pair", "retry-vin"]) $(id).disabled = locked;
+  for (const id of ["profile-form", "alert-form", "service-form"]) {
+    for (const field of $(id).elements) field.disabled = locked;
+  }
+}
+async function requestWifiScan({ year, make, model, knownVin, knownVehicle }) {
+  const response = await fetch("/api/wifi-scan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ year, make, model, knownVin, knownVehicle }) });
+  const data = await response.json();
+  if (data.code === "adapter_absent") return null;
+  if (!response.ok) throw Object.assign(Error(data.error || "Wi-Fi scan failed."), { raw: data.raw });
+  return data;
+}
+async function wifiScan(profile) {
+  const report = await requestWifiScan(profile);
+  const identity = report?.identity;
+  if (identity?.state !== "read") return report;
+  const cached = cachedVehicle(identity.vin);
+  if (!validVehicle(cached)) return report;
+  Object.assign(identity, { state: "decoded", vehicle: cached });
+  return report;
+}
+async function wifiRecord({ year, make, model }, signal, onSample) {
+  const response = await fetch("/api/wifi-record", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ year, make, model }), signal
+  });
+  if (!response.ok) {
+    const error = await response.json();
+    if (error.code === "adapter_absent") return null;
+    throw Error(error.error || "Could not record over Wi-Fi.");
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  try {
+    while (!signal.aborted) {
+      const { value, done } = await reader.read();
+      if (done) throw Error("The Wi-Fi stream ended. Captured samples are available below.");
+      buffer += value;
+      let end;
+      while ((end = buffer.indexOf("\n")) >= 0) {
+        const message = JSON.parse(buffer.slice(0,end));
+        buffer = buffer.slice(end+1);
+        if (message.error) throw Error(message.error);
+        if (message.done) return true;
+        if (message.sample) await onSample(message.sample);
+      }
+    }
+    return true;
+  } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
+}
+async function runRecording(pair = false) {
+  if (busy) return;
+  lockScan(true);
+  $("record-pair").hidden = $("pair").hidden = $("record-start").hidden = true;
+  $("record-stop").hidden = $("record-mark").hidden = false;
+  $("record-stop").disabled = false;
+  $("record-mark").disabled = true;
+  const profile = active().profile;
+  const control = recordingControl = new AbortController();
+  const session = currentRecording = recordingSession(profile, demo ? "demo" : "vehicle");
+  const ble = !pair && $("reader-mode").value === "ble";
+  let reason, connection = demo ? "demo" : ble ? "ble" : "usb";
+  const progress = message => { $("record-note").textContent = message; };
+  const onSample = async sample => {
+    await session.append(sample);
+    $("record-mark").disabled = control.signal.aborted;
+  };
+  const operation = link => recordLive(link, { signal: control.signal, onSample });
+  const wifi = p => {
+    connection = "wifi";
+    return wifiRecord(p,control.signal,onSample);
+  };
+  progress(demo ? "Starting demo recording…" : "Connecting to the reader…");
+  try {
+    if (demo) await operation(liveDemo());
+    else if (ble) await bleReader.scan(profile,progress,false,operation);
+    else await connectVehicle({ serial: navigator.serial, wifi: localBridge && wifi, progress, profile, pair, operation });
+  } catch (error) {
+    if (!control.signal.aborted) {
+      reason = error.name === "NotFoundError" ? "Reader selection cancelled." : error.message;
+      $("record-pair").hidden = ble || !navigator.serial || !(pair || error instanceof MissingAdapter);
+    }
+  } finally {
+    try { await session.finish(reason,connection); }
+    finally {
+      recordingControl = currentRecording = null;
+      $("record-stop").hidden = $("record-mark").hidden = true;
+      $("record-start").hidden = false;
+      lockScan(false);
+    }
+  }
+}
+$("record-start").addEventListener("click", () => runRecording());
+$("record-pair").addEventListener("click", () => runRecording(true));
+$("record-mark").addEventListener("click", () => currentRecording?.mark());
+$("record-stop").addEventListener("click", () => {
+  recordingControl?.abort();
+  $("record-stop").disabled = $("record-mark").disabled = true;
+  $("record-note").textContent = "Finishing the recording…";
+});
+window.addEventListener("pagehide", () => recordingControl?.abort());
+function cachedVehicle(vin) {
+  const car = owner.vin === vin ? owner : loadCar(storage, "vin." + vin, null);
+  return car?.report?.identity?.vehicle;
+}
+function resolveVin(vin) {
+  const cached = cachedVehicle(vin);
+  return validVehicle(cached) ? cached : lookupVin(vin);
+}
+async function retryVin() {
+  const identity = owner.report?.identity;
+  if (busy || demo || identity?.state !== "read") return;
+  lockScan(true);
+  $("scan-note").textContent = "Looking up the VIN…";
+  try {
+    const vehicle = await resolveVin(identity.vin);
+    if (!vehicle) throw Error();
+    identity.vehicle = vehicle;
+    identity.state = "decoded";
+    carForScan(storage, owner, identity);
+    saveOwner();
+    render();
+    $("scan-note").textContent = "Vehicle identified.";
+  } catch { $("scan-note").textContent = "Vehicle details unavailable. Retry with internet access or enter a profile in Vehicle details."; }
+  finally { lockScan(false); }
+}
+$("retry-vin").addEventListener("click", retryVin);
+window.addEventListener("online", retryVin);
+async function runScan(pair = false, chooseBle = false) {
+  if (busy) return;
+  if (demo) return runDemo();
+  $("record-pair").hidden = true;
+  const profile = { ...owner.profile, knownVin: owner.vin, knownVehicle: owner.report?.identity?.vehicle };
+  const operation = (link, p, progress) => scan(link, p, progress, resolveVin);
+  lockScan(true);
+  $("pair").hidden = true;
+  $("failed-raw").hidden = true;
+  const ble = !pair && ($("reader-mode").value === "ble" || chooseBle);
+  const progress = message => { $("scan-note").textContent = message; };
+  progress("Looking for your adapter…");
+  try {
+    const { report, connection } = ble ? await bleReader.scan(profile, progress, chooseBle, operation)
+      : await connectVehicle({ serial: navigator.serial, wifi: localBridge && wifiScan, progress, pair, profile, operation });
+    owner = carForScan(storage, owner, report.identity);
+    owner.report = { ...report, source: "vehicle", connection };
+    saveOwner();
+    render();
+    progress((report.readiness?.warning || report.results.some(g => g.warning) ? "Partial scan." : "Scan complete.") +
+      (connection === "wifi" ? " You can rejoin your usual Wi-Fi for online research." : ""));
+  } catch (error) {
+    $("pair").hidden = ble || !navigator.serial || !(pair || error instanceof MissingAdapter);
+    if (error.raw?.length) {
+      $("failed-raw").hidden = false;
+      $("failed-raw").querySelector("pre").textContent = rawLog(error.raw);
+    }
+    progress(error.name === "NotFoundError" ? (ble ? "Veepeak unavailable or selection cancelled. Check reader power and try again." : "USB selection cancelled.") : error.message);
+  } finally { lockScan(false); }
+}
+$("connect").addEventListener("click", () => runScan());
+$("pair").addEventListener("click", () => runScan(true));
+function rememberMode() {
+  $("record-pair").hidden = true;
+  $("pair").hidden = $("failed-raw").hidden = true;
+  $("scan-note").textContent = "";
+  try { storage?.setItem(modeKey, $("reader-mode").value); } catch { /* Session only. */ }
+}
+$("reader-mode").addEventListener("change", rememberMode);
+$("choose-ble").addEventListener("click", () => {
+  $("reader-mode").value = "ble";
+  rememberMode();
+  runScan(false, true);
+});
+async function runDemo() {
+  if (busy) return;
+  const entering = !demo;
+  lockScan(true);
+  try {
+    exampleCar = newCar({ year: "2020", make: "Example", model: "Hatchback", country: "US" });
+    const simulatedReader = { command: cmd => cmd === "0902"
+      ? "7E8 10 14 49 02 01 5A 5A 5A\r7E8 21 54 45 53 54 31 30 4C\r7E8 22 41 30 30 30 30 30 31"
+      : demoLink.command(cmd) };
+    const { year, make, model } = exampleCar.profile;
+    exampleCar.report = { ...await scan(simulatedReader, {}, undefined, () => ({ year, make, model })), source: "demo", connection: "demo" };
+    for (const [key, days, distance] of [["oil", 72, 2400], ["inspection", 180, 6800]]) {
+      exampleCar.intervals[key] = { days, distance, recorded: dateKey(), unit: "mi" };
+    }
+    demo = true;
+    $("record-pair").hidden = true;
+    $("failed-raw").hidden = true;
+    $("scan-note").textContent = entering ? "" : "Demo scan complete.";
+    $("pair").hidden = true;
+    render();
+  } finally { lockScan(false); }
+  if (entering) $("back").focus();
+}
+$("demo").addEventListener("click", runDemo);
+$("back").addEventListener("click", () => {
+  demo = false;
+  $("scan-note").textContent = "";
+  render();
+  $("demo").focus();
+});
+$("alert-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const warning = e.target.elements.warning.value.trim();
+  if (!warning || demo || busy) return;
+  if (!owner.alerts.includes(warning)) owner.alerts.push(warning);
+  e.target.reset();
+  saveOwner(); render();
+});
+$("service-form").elements.service.addEventListener("change", serviceFields);
+$("service-form").addEventListener("submit", e => {
+  e.preventDefault();
+  if (busy || demo) return;
+  const data = Object.fromEntries(new FormData(e.target));
+  try {
+    owner.intervals[data.service] = serviceReading(data);
+    saveOwner(); render();
+  } catch (err) { $("service-error").textContent = err.message; }
+});
+$("profile-form").addEventListener("submit", e => {
+  e.preventDefault();
+  if (busy || demo) return;
+  const p = Object.fromEntries(Array.from(new FormData(e.target), ([k, v]) => [k, v.trim()]));
+  p.country = p.country.toUpperCase();
+  if (carKey(p) !== carKey(owner.profile) && owner.profile.model) {
+    saveOwner();
+    owner = loadCar(storage, carKey(p), newCar(p));
+  }
+  owner.profile = p;
+  finishProfileChange();
+});
+function finishProfileChange() {
+  $("record-pair").hidden = true;
+  $("failed-raw").hidden = true;
+  $("scan-note").textContent = "";
+  $("pair").hidden = true;
+  saveOwner(); render();
+}
+$("save").addEventListener("click", () => {
+  const report = active().report;
+  if (!report) return;
+  const vehicle = active().profile;
+  const profileInfo = report.identity?.vehicle ? { vehicleProfile: vehicle } : { ownerEnteredVehicle: vehicle };
+  const blob = new Blob([JSON.stringify({ ...report, ...profileInfo }, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "glitchshift-odb-" + report.source + "-" + report.time.replaceAll(":", "-") + ".json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+});
+async function start() {
+  try {
+    const response = await fetch("/api/config");
+    if (!response.ok) throw Error();
+    const config = await response.json();
+    localBridge = config.wifiBridge === true;
+    $("online").dataset.research = "available";
+    $("model-command").textContent = "ollama pull " + config.model;
+    $("online").disabled = !config.webSearch;
+    $("ai-setup").textContent = "Local model: " + config.model + ". " + (config.webSearch
+      ? "Online search sends the code, vehicle and pricing area to Ollama when selected."
+      : "Set OLLAMA_API_KEY on the server to enable online search.");
+  } catch { $("ai-setup").textContent = "Use the local edition for AI research and Wi-Fi readers."; }
+  owner = initialCar(storage);
+  if (!localBridge) $("reader-mode").options[1].textContent = "USB";
+  const supported = Boolean(navigator.bluetooth?.requestDevice);
+  $("reader-mode").options[0].disabled = !supported;
+  $("choose-ble").hidden = !supported;
+  await bleReader.restore();
+  let preferred;
+  try { preferred = storage?.getItem(modeKey); } catch { /* Use available readers. */ }
+  if (!preferred && owner.report?.connection) preferred = owner.report.connection === "ble" ? "ble" : "auto";
+  if (!preferred && supported && !bleReader.device && navigator.serial) {
+    const ports = await navigator.serial.getPorts().catch(() => []);
+    if (ports.some(p => p.connected !== false)) preferred = "auto";
+  }
+  $("reader-mode").value = supported && preferred !== "auto" ? "ble" : "auto";
+  render();
+  lockScan(false);
+}
+start();

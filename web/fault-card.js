@@ -1,0 +1,110 @@
+import { reference } from "./references.js";
+
+function element(tag, text, className) {
+  const el = document.createElement(tag);
+  if (text) el.textContent = text;
+  if (className) el.className = className;
+  return el;
+}
+
+function link(title, url) {
+  const a = element("a", title);
+  a.href = url;
+  a.target = "_blank";
+  a.rel = "noreferrer";
+  return a;
+}
+
+function researchForm(fault, profile, online) {
+  const form = element("form", "", "inline-research");
+  const submit = element("button", "Research with AI", "research-button");
+  submit.setAttribute("aria-label", "Research " + fault.code + " with AI");
+  const status = element("p", "", "small research-status");
+  status.setAttribute("role", "status");
+  const output = element("div", "", "research-result");
+  form.append(submit, status, output);
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    const vehicle = { ...profile, ...Object.fromEntries(new FormData(form)) };
+    const labels = { year: "Year", make: "Make", model: "Model and trim", country: "Country code" };
+    const missing = Object.keys(labels).filter(key => !vehicle[key]?.trim());
+    if (missing.length) {
+      let fields = form.querySelector("fieldset");
+      if (!fields) {
+        fields = element("fieldset", "", "fields");
+        fields.append(element("legend", "Vehicle details for this lookup"));
+        for (const key of missing) {
+          const label = element("label", labels[key]);
+          const input = element("input");
+          input.name = key;
+          input.required = true;
+          input.maxLength = key === "country" ? 2 : key === "year" ? 4 : 80;
+          if (key === "country") { input.pattern = "[A-Za-z]{2}"; input.placeholder = "e.g. US"; }
+          if (key === "year") { input.pattern = "[0-9]{4}"; input.inputMode = "numeric"; }
+          label.append(input);
+          fields.append(label);
+        }
+        form.prepend(fields);
+      }
+      form.elements[missing[0]].focus();
+      return;
+    }
+    vehicle.country = vehicle.country.trim().toUpperCase();
+    submit.disabled = true;
+    status.textContent = online.checked ? "Researching online sources…" : "Researching local sources…";
+    output.replaceChildren();
+    try {
+      const response = await fetch("/api/research", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: fault.code, status: fault.statuses[0], frame: fault.frame, vehicle, web: online.checked })
+      });
+      const data = await response.json();
+      if (!form.isConnected) return;
+      if (!response.ok) throw Error(data.error || "Research failed. Try again.");
+      const headings = { meaning: "Meaning", checks: "What to check", repairs: "Possible repairs", costs: "Estimated cost" };
+      for (const [key, title] of Object.entries(headings)) {
+        const claims = data.analysis[key];
+        if (!claims.length) continue;
+        output.append(element("h4", title));
+        for (const claim of claims) {
+          const source = data.sources[claim.source - 1];
+          const line = element("p", claim.text + " ");
+          line.append(link(source.title + " ↗", source.url));
+          output.append(line);
+        }
+      }
+      status.textContent = output.childElementCount ? "AI findings" : "No matching findings in the available sources.";
+    } catch (error) {
+      status.textContent = error.message;
+    } finally { submit.disabled = false; }
+  });
+  return form;
+}
+
+export function faultCard(fault, profile, online) {
+  const card = element("article", "", "alert fault-card");
+  const ref = reference(fault.code);
+  const title = element("h3", ref?.title || "Vehicle-specific fault");
+  const code = element("span", fault.code, "code-tag");
+  const header = element("div", "", "fault-meta");
+  header.append(code, element("span", fault.statuses.slice(0, 2).join(" · "), "origin"));
+  card.append(header, title, element("p", ref?.detail || "Use vehicle-specific research to identify this code and the first check."));
+  if (fault.statuses.includes("Permanent")) card.append(element("p", "A permanent code may remain while the car verifies a repair.", "small"));
+
+  const details = element("details", "", "evidence");
+  details.append(element("summary", "Sources & scan data"));
+  if (ref) details.append(link(ref.publisher + " reference ↗", ref.url));
+  if (ref?.scope) details.append(element("p", ref.scope));
+  if (fault.ecu) details.append(element("p", "Control unit " + fault.ecu));
+  if (fault.frame) {
+    const { rpm, speedKmh, coolantC } = fault.frame;
+    const readings = [rpm != null && rpm + " rpm", speedKmh != null && speedKmh + " km/h",
+      coolantC != null && coolantC + " °C coolant"].filter(Boolean);
+    if (readings.length) details.append(element("p", "At the fault · " + readings.join(" · ")));
+  }
+  if (online.dataset.research === "available") card.append(researchForm(fault, profile, online));
+  if (details.childElementCount > 1) card.append(details);
+  return card;
+}
