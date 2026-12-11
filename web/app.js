@@ -41,11 +41,11 @@ function showProfileCoverage() {
     group.append(node("summary", make));
     const models = Map.groupBy(makes.get(make) || [], p => p.model);
     for (const model of [...models.keys()].sort((a, b) => a.localeCompare(b))) {
-      const byRole = Map.groupBy(models.get(model), p => p.role || "Transmission");
-      for (const [role, profiles] of byRole) {
+      const byVariant = Map.groupBy(models.get(model), p => [p.role, p.variant].filter(Boolean).join(" · "));
+      for (const [detail, profiles] of byVariant) {
         const years = new Set();
         for (const p of profiles) for (let y = p.years[0]; y <= p.years[1]; y++) years.add(y);
-        if (!matches([country, make, model, ...profiles.map(p => p.vinModel), role, ...years].join(" "))) continue;
+        if (!matches([country, make, model, ...profiles.map(p => p.vinModel), profiles[0].role || "Transmission", detail, ...years].join(" "))) continue;
         const ranges = [];
         for (const year of [...years].sort((a, b) => a - b)) {
           const range = ranges.at(-1);
@@ -53,8 +53,7 @@ function showProfileCoverage() {
           else ranges.push([year, year]);
         }
         const label = ranges.map(([a,b]) => a === b ? a : a + "–" + b).join(", ");
-        const kind = role === "Powertrain" ? " · Powertrain" : "";
-        group.append(node("p", model + kind + " · " + label, "small"));
+        group.append(node("p", [model, label, detail].filter(Boolean).join(" · "), "small"));
       }
     }
     const ev = evCoverage.find(e => e.make === make);

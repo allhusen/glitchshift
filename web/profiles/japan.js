@@ -61,10 +61,6 @@ export const profiles = [
     "76220484f241217e68f74bfc16da86bed20e195c", toyota),
   ...observations("Acura", "MDX", [2022, 2024, 2025], "DA1E.1E.222201",
     "74fcce667d1eb97a4a7a309a963f2c7dd3685d89", { protocol: 7, ecu: "18DAF11E" }),
-  ...observations("Honda", "Accord", [2023, 2025], "DA10.10.222692",
-    "6a1ee2069e87ce522a5ca69798f05c2ec532bfea", { protocol: 7, role: "Powertrain", variant: "Hybrid powertrain", ecu: "18DAF110" }),
-  ...observations("Honda", "Accord", [2024], "DA1E.1E.222300",
-    "6a1ee2069e87ce522a5ca69798f05c2ec532bfea", { protocol: 7, ecu: "18DAF11E", variant: "CVT" }),
   ...observations("Honda", "Accord Hybrid", [2022], "DA0E.0E.222612",
     "ffb468457ec3df991a8b59a73177a349a02305a6", { protocol: 7, role: "Powertrain", variant: "Hybrid powertrain", ecu: "18DAF10E" }),
   ...observations("Honda", "Civic", [2022, 2023, 2024, 2025, 2026], "DA1E.1E.222301",
@@ -171,7 +167,7 @@ export const profiles = [
     "a0013b49704f08419de834a439c65028f13f97e9", { protocol: 6, request: "7D2", ecu: "7DA", role: "Powertrain", variant: "Hybrid transaxle" }),
   {
     make: "Isuzu", model: "MU-X", years: [2022, 2026],
-    protocol: 6, request: "621", ecu: "6A1", role: "Powertrain", variant: "Australian-market automatic, 2021-on platform",
+    protocol: 6, request: "621", ecu: "6A1", role: "Powertrain", variant: "Australian automatic, vendor-listed 2021-on platform",
     source: "https://www.scangauge.com.au/isuzu-x-gauges/"
   },
   {
@@ -179,15 +175,14 @@ export const profiles = [
     protocol: 6, ecu: "7E9", variant: "Australian-market Y62",
     source: "https://www.scangauge.com.au/nissan-x-gauges/"
   },
-  // Year-specific owner report: https://www.caravanersforum.com/viewtopic.php?t=95635
   {
     make: "Isuzu", model: "D-Max", years: [2022, 2026],
-    protocol: 6, request: "621", ecu: "6A1", role: "Powertrain", variant: "Australian-market automatic, 2021-on platform",
+    protocol: 6, request: "621", ecu: "6A1", role: "Powertrain", variant: "Australian automatic, vendor-listed 2021-on platform",
     source: "https://www.scangauge.com.au/isuzu-x-gauges/"
   },
   {
     make: "Mazda", model: "BT-50", years: [2022, 2026],
-    protocol: 6, request: "621", ecu: "6A1", role: "Powertrain", variant: "Australian-market automatic, 2021-on platform (2023 XTR confirmed)",
+    protocol: 6, request: "621", ecu: "6A1", role: "Powertrain", variant: "Australian automatic, vendor-listed 2021-on platform (gear reading on 2023 XTR)",
     source: "https://www.scangauge.com.au/mazda-x-gauges/"
   }
 ];

@@ -215,7 +215,7 @@ export const profiles = [
   ].map(([make, model]) => ({
     make, model, years: [year, year], variant: "Two-mode hybrid (AHS2)", protocol: 6, ecu: "7EA",
     source: year === 2010
-      ? "https://gsitlc.ext.gm.com/gmspo/mode6/pdf/2010/10OBDG10%20Hybrid%20Diagnostics.pdf#page=1"
+      ? "https://gsi.ext.gm.com/gmspo/mode6/pdf/2010/10OBDG10%20Hybrid%20Diagnostics.pdf#page=1"
       : "https://gsi.ext.gm.com/gmspo/mode6/pdf/2012/12OBDG06%20Hybrid%20Diagnostics.pdf#page=1"
   }))),
   {
@@ -233,7 +233,7 @@ export const profiles = [
   },
   {
     make: "Jeep", model: "Cherokee", years: [2020, 2022], protocol: 7, ecu: "18DAF118",
-    variant: "Fifth generation",
+    variant: "Fifth generation, documented platform range",
     source: chryslerProfiles + "/fingerprints.py#L313"
   },
   {

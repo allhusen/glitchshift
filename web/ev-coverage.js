@@ -5,19 +5,19 @@ const ioniqSource = year => "https://github.com/OBDb/Hyundai-IONIQ-6/blob/b489ef
 // These notes describe limits of the ELM reader; they are not transmission fallback addresses.
 export const evCoverage = [
   { make: "Tesla", makeCountry: "United States", models: "Model 3, Model Y",
-    detail: "A direct drive-unit fault read with this adapter is unverified. Tesla documents drive-unit diagnostics in Service Mode and Ethernet diagnostics for Toolbox.",
-    source: "https://service.tesla.com/docs/ModelY/ServiceManual/2025/en-us/GUID-BB78BE60-83DF-49A9-9623-5A2CA9A29A5C.html" },
+    detail: "A direct drive-unit fault read with this adapter is unverified. Tesla documents Service Mode on the vehicle and a diagnostic Ethernet cable for local Toolbox connections.",
+    source: "https://service.tesla.com/en-US/diagnostic-software" },
   { make: "BYD", makeCountry: "China", models: "Atto 3, Dolphin",
-    detail: "Drive-motor fault coverage with this adapter is unverified. Published Atto 3 battery readings and a commercial Dolphin drive-motor scan cover different systems and tools.",
-    source: "https://upcdn.zenithdiag.com/web_PCUTIL/2025_September_Update_Distributor_Bulletin.pdf#page=77" },
-  { make: "XPeng", makeCountry: "China", models: "G6",
-    detail: "A published G6 scan identifies the vehicle control unit over CAN. Glitchshift can request faults there on a matching vehicle. Direct inverter fault coverage is unverified.",
-    source: "https://github.com/stevelea/xpcardata/blob/main/docs/XPENG_G6_PIDs.md" },
+    detail: "Drive-motor fault coverage with this adapter is unverified. A community reference lists battery readings for both models.",
+    source: "https://github.com/loryanstrant/BYD-PID-list/blob/5a738118ffecc2ee61eceb2447a2a43b8fed831c/README.md" },
+  { make: "XPeng", makeCountry: "China", models: "G6", years: [2023, 2024, 2025, 2026],
+    detail: "A community reference identifies the vehicle controller on the 2023-on G6 platform. Individual model years have not been tested by Glitchshift. Direct inverter fault coverage is unverified.",
+    source: "https://github.com/stevelea/xpcardata/blob/72002c601951acdfa884855b965fd317008b2be1/docs/XPENG_G6_PIDs.md" },
   { make: "Hyundai", makeCountry: "South Korea", models: "IONIQ 6", years: [2023, 2024],
     detail: "The motor controller returned inverter and motor data over CAN. Glitchshift can request faults at that address. A physical fault read is unverified.",
     source: ioniqSource(2023) },
   { make: "Rivian", makeCountry: "United States", models: "R1T, R1S",
-    detail: "Glitchshift has no verified direct drive-unit read for these models. Rivian specifies its RiDE diagnostic tool for repair scans.",
+    detail: "Glitchshift has no verified direct drive-unit read for these models. Rivian specifies RiDE for North American collision-repair scans.",
     source: "https://rts.i-car.com/images/pdf/oem-info/rivian/position-statements/71359x.pdf" }
 ];
 
@@ -28,7 +28,7 @@ function matchesModel(note, vehicle) {
 
 export function wantsEvScan(vehicle) {
   const note = evCoverage.find(e => e.make.toLowerCase() === vehicle?.make?.trim().toLowerCase());
-  return Boolean(note && (!note.years || matchesModel(note, vehicle)));
+  return Boolean(note && (note.make !== "Hyundai" || matchesModel(note, vehicle)));
 }
 
 export function evController(vehicle, protocol) {
@@ -39,7 +39,7 @@ export function evController(vehicle, protocol) {
   if (note.make === "Hyundai" && note.years.includes(year)) {
     return { ecu: "7EB", role: "EV motor control", via: "profile", source: ioniqSource(year) };
   }
-  if (note.make === "XPeng" && year >= 2023 && year <= 2026) {
+  if (note.make === "XPeng" && note.years.includes(year)) {
     return { ecu: "7E8", role: "EV vehicle control", via: "profile", source: note.source };
   }
   return null;

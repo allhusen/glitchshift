@@ -3,7 +3,7 @@ import { yearsAtAddress } from "./observations.js";
 export const profiles = [
   // The Coolray report gives a platform range and one responding gearbox.
   {
-    make: "Geely", model: "Coolray", years: [2019, 2024], variant: "BMA platform",
+    make: "Geely", model: "Coolray", years: [2019, 2024], variant: "BMA platform range, one vehicle reported",
     protocol: 6, ecu: "7E9",
     source: "https://carscan.app/en/blog/geely-diagnostika-obd2/"
   },
