@@ -2,6 +2,10 @@
 
 Glitchshift is an open-source, read-only OBD-II/EOBD scanner for cars and light trucks. Scan for emissions codes, identify the vehicle by VIN, check readiness and Mode 06 results, or record sensor readings around an intermittent fault. **Try a demo** opens a simulated vehicle without a reader.
 
+## Scan from the website
+
+Plug an ELM327-compatible USB reader into the vehicle and computer. While parked with the ignition on, open the site in desktop Chrome or Edge and select **Scan vehicle**. On first use the browser asks which reader to use. Glitchshift detects its speed, reads the vehicle and starts recording supported live data.
+
 ## Run locally
 
 Use Node.js 22 or later. The app uses Node and browser built-ins.
@@ -37,7 +41,7 @@ Some BMW and MINI gearboxes require an adapter that accepts extended ISO-TP addr
 
 The standard emissions scan also supports legacy OBD-II protocols. Enhanced K-line, CAN FD, DoIP, ABS, airbags and gateway-protected functions are outside this release. Owners can track service intervals manually. [SAE J1979](https://doi.org/10.4271/J1979_201702) · [ISO 14229](https://www.iso.org/standard/87962.html) · [ELM327 adapter addressing](https://www.elmelectronics.com/wp-content/uploads/2016/07/ELM327DSH.pdf)
 
-On vehicles that use Diagnostics over Internet Protocol (DoIP), individual systems may require an Ethernet diagnostic interface. A USB ELM327 can still read whichever supported systems the vehicle exposes over classic CAN. Available data depends on the platform, market and controller. Tesla, for example, documents a diagnostic Ethernet adapter for local Toolbox access on certain Model Y builds. [ISO 13400-2](https://www.iso.org/standard/13400-2) · [Tesla Model Y Toolbox connection](https://service.tesla.com/docs/ModelY/ServiceManual/en-au/air/GUID-1255FAF4-AB26-4104-91E0-132F0AAFF872.html)
+On vehicles that use Diagnostics over Internet Protocol (DoIP), individual systems may require an Ethernet diagnostic interface. An ordinary website cannot open the raw network sockets for a direct DoIP connection. Supporting that path would require a compatible diagnostic interface with a browser-accessible connection or a local software bridge. A USB ELM327 can still read whichever supported systems the vehicle exposes over classic CAN. Available data depends on the platform, market and controller. Tesla, for example, documents a diagnostic Ethernet adapter for local Toolbox access on certain Model Y builds. [ISO 13400-2](https://www.iso.org/standard/13400-2) · [Tesla Model Y Toolbox connection](https://service.tesla.com/docs/ModelY/ServiceManual/en-au/air/GUID-1255FAF4-AB26-4104-91E0-132F0AAFF872.html)
 
 ### Vehicle safety
 
@@ -55,19 +59,15 @@ A fault marked **At first check** was already present in the first successful re
 
 The offline library explains 14 common standardized codes, including P0301 (a misfire on cylinder 1). The scanner also displays codes outside the library. Those show **Definition unavailable** alongside the code and status. Manufacturer-specific definitions require service information for the vehicle and reporting module. Reading that module may also require a manufacturer-specific scan.
 
-For optional AI research, run [Ollama](https://ollama.com/download) on the same computer and install the default model.
-
-```sh
-ollama pull qwen2.5:7b
-```
-
-Choose **Research with AI** on a code. Set `GLITCHSHIFT_MODEL` to use another local model. To include online references, supply `OLLAMA_API_KEY` in the server environment and enable online sources in **AI settings**. Queries use the selected code, vehicle details and pricing area. Estimates depend on available sources for that repair and market.
+Choose **Search Google** on a fault card to look up the full code, vehicle and reporting system. **Copy for Gemini** prepares a question with the code status and any matching freeze-frame readings. Open Gemini and paste the question to send it. The static site handles these actions without a server key, account setup in Glitchshift or local AI installation.
 
 ## Web hosting
 
 Serve the contents of `web/` from the root of a static HTTPS site for USB and Bluetooth LE scanning. There is no build step. Allow `https://vpic.nhtsa.dot.gov` in `connect-src` for VIN lookup. Device access requires a browser that implements the relevant API. [Web Serial](https://developer.chrome.com/docs/capabilities/serial) · [Web Bluetooth](https://developer.chrome.com/docs/capabilities/bluetooth)
 
-Wi-Fi readers using raw TCP need the local Node server on the reader’s network. A public site offering AI research needs a separate backend for its model and credentials. The included server binds to loopback.
+For Cloudflare Pages, connect the GitHub repository, select production branch `main` and framework preset **None**, use `exit 0` for the build command, and set the output directory to `web`. The root directory is the repository root. Pushes to `main` deploy the static dashboard to the project’s HTTPS address. [Cloudflare Pages Git integration](https://developers.cloudflare.com/pages/configuration/git-integration/github-integration/)
+
+Wi-Fi readers using raw TCP still need the local Node server on the reader’s network. The included server binds to loopback.
 
 ## Verification
 

@@ -19,6 +19,7 @@ const modeKey = "glitchshift-odb.reader-mode";
 let owner = newCar(), exampleCar = null, demo = false, busy = false;
 let localBridge = false, recordingControl, currentRecording;
 let exitDemoOnStop = false;
+let chooseUsbOnScan = false;
 const active = () => demo ? exampleCar : owner;
 function node(tag, value, cls) {
   const el = document.createElement(tag);
@@ -221,6 +222,8 @@ function render() {
   $("demo").hidden = demo;
   $("adapter-help").hidden = $("reader-mode").hidden = demo;
   $("connect").textContent = demo ? "Run demo scan" : "Scan vehicle";
+  $("record-help").textContent = report ? "Live data records after the scan until you stop or disconnect." :
+    "Park, plug in your reader and turn on the ignition. Scanning starts live recording.";
   $("record-start").textContent = demo ? "Record demo data" : "Record without scanning";
   $("alert-editor").hidden = $("service-editor").hidden = demo;
   for (const id of ["alert-editor", "service-editor", "profile-editor"]) $(id).open = false;
@@ -406,6 +409,7 @@ window.addEventListener("online", retryVin);
 async function runScan(pair = false, chooseBle = false) {
   if (busy) return;
   if (demo) return runDemo();
+  if (!chooseBle && $("reader-mode").value === "auto" && chooseUsbOnScan) pair = true;
   $("record-pair").hidden = true;
   const profile = { ...owner.profile, knownVin: owner.vin, knownVehicle: owner.report?.identity?.vehicle };
   lockScan(true);
@@ -415,6 +419,7 @@ async function runScan(pair = false, chooseBle = false) {
   const progress = message => { $("scan-note").textContent = message; };
   progress("Looking for your adapter…");
   async function showAndRecord(report, connection, link) {
+    if (connection === "usb") chooseUsbOnScan = false;
     owner = carForScan(storage, owner, report.identity);
     owner.report = { ...report, source: "vehicle", connection };
     saveOwner();
@@ -553,18 +558,18 @@ $("save").addEventListener("click", () => {
   setTimeout(() => URL.revokeObjectURL(url), 3000);
 });
 async function start() {
-  try {
-    const response = await fetch("/api/config");
-    if (!response.ok) throw Error();
-    const config = await response.json();
-    localBridge = config.wifiBridge === true;
-    $("online").dataset.research = "available";
-    $("model-command").textContent = "ollama pull " + config.model;
-    $("online").disabled = !config.webSearch;
-    $("ai-setup").textContent = "Local model: " + config.model + ". " + (config.webSearch
-      ? "Online search sends the code, vehicle and pricing area to Ollama when selected."
-      : "Set OLLAMA_API_KEY on the server to enable online search.");
-  } catch { $("ai-setup").textContent = "Use the local edition for AI research and Wi-Fi readers."; }
+  if (["localhost", "127.0.0.1"].includes(location.hostname)) {
+    try {
+      const response = await fetch("/api/config");
+      const config = response.ok ? await response.json() : {};
+      localBridge = config.wifiBridge === true;
+      if (config.localResearch === true) {
+        $("online").dataset.research = "available";
+        $("online").disabled = !config.webSearch;
+        $("ai-settings").hidden = false;
+      }
+    } catch { /* A static preview can run on localhost too. */ }
+  }
   owner = initialCar(storage);
   if (!localBridge) $("reader-mode").options[1].textContent = "USB";
   const supported = Boolean(navigator.bluetooth?.requestDevice);
@@ -574,11 +579,15 @@ async function start() {
   let preferred;
   try { preferred = storage?.getItem(modeKey); } catch { /* Use available readers. */ }
   if (!preferred && owner.report?.connection) preferred = owner.report.connection === "ble" ? "ble" : "auto";
-  if (!preferred && supported && !bleReader.device && navigator.serial) {
+  if (!localBridge && navigator.serial) {
     const ports = await navigator.serial.getPorts().catch(() => []);
-    if (ports.some(p => p.connected !== false)) preferred = "auto";
+    chooseUsbOnScan = ports.filter(p => p.connected !== false).length !== 1;
   }
-  $("reader-mode").value = supported && preferred !== "auto" ? "ble" : "auto";
+  const preferBluetooth = preferred ? preferred === "ble" : bleReader.device || !navigator.serial;
+  $("reader-mode").value = supported && preferBluetooth ? "ble" : "auto";
+  if (!navigator.serial && !supported && !localBridge) {
+    $("scan-note").textContent = "Open this site in desktop Chrome or Edge to connect a reader, or try the demo.";
+  }
   render();
   lockScan(false);
 }

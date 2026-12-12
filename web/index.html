@@ -34,7 +34,7 @@
           <button id="record-stop" hidden>Stop recording</button>
           <button id="record-mark" class="secondary" hidden>Mark a warning</button>
         </div>
-        <p id="record-help" class="small">Live data records after the scan until you stop or disconnect.</p>
+        <p id="record-help" class="small">Park, plug in your reader and turn on the ignition. Scanning starts live recording.</p>
         <p id="record-note" class="small"></p>
         <button id="record-pair" class="secondary" hidden>Choose USB reader</button>
       </div>
@@ -143,12 +143,9 @@
         <p>Coverage depends on the vehicle, controller and adapter. The report shows which controllers answered. ABS, airbags and electronic service resets are outside this scan.</p>
         <details id="reference-vehicles"><summary>Vehicle profiles</summary><p>Browse by the make’s country of origin. A Powertrain entry marks a controller that reported gearbox data. Other vehicles can identify their controllers during a scan.</p><label>Filter by country, make, model or year<input id="coverage-filter" type="search" autocomplete="off"></label><div id="profile-coverage"></div><p class="small">Vehicle address data adapted from <a href="https://github.com/OBDb">OBDb contributors</a> under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p></details>
       </details>
-      <details id="ai-settings">
-        <summary>AI settings</summary>
-        <label class="check"><input id="online" type="checkbox" disabled> Include online sources in AI research</label>
-        <p class="small muted" id="ai-setup">Local research uses Ollama.</p>
-        <p>Start <a href="https://ollama.com/download" target="_blank" rel="noreferrer">Ollama</a> and run <code id="model-command">ollama pull qwen2.5:7b</code> once. Then select <strong>Research with AI</strong> on a code.</p>
-        <p><a href="https://docs.ollama.com/capabilities/web-search" target="_blank" rel="noreferrer">Online search setup ↗</a></p>
+      <details id="ai-settings" hidden>
+        <summary>Local research options</summary>
+        <label class="check"><input id="online" type="checkbox"> Include online sources in local AI research</label>
       </details>
     </details>
   </main>

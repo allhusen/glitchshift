@@ -85,7 +85,7 @@ export async function research(input, env = process.env, request = fetch) {
         { role: "system", content: system }, { role: "user", content: JSON.stringify({ code, status, event: controllerEvent, vehicle, frame,
           references: sources.map((s, i) => ({ ...s, id: i + 1 })) }) }
       ] }, {}, 180000, request);
-  } catch (error) { throw Error("Local AI unavailable (" + error.message + "). Start Ollama and install the model named in the setup guide."); }
+  } catch (error) { throw Error("Local AI unavailable (" + error.message + "). Search Google or copy the fault details for Gemini."); }
   let analysis;
   try {
     const data = JSON.parse(response.message.content);

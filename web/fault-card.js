@@ -83,6 +83,56 @@ function researchForm(fault, profile, online) {
   return form;
 }
 
+export function faultLookup(fault, profile, system) {
+  const vehicle = [profile.year, profile.make, profile.model, profile.engine]
+    .filter(value => value && !/[A-HJ-NPR-Z0-9]{17}/i.test(value)).join(" ");
+  const code = fault.fullCode || fault.code;
+  const query = new URL("https://www.google.com/search");
+  query.searchParams.set("q", [vehicle, system, code, "fault code"].filter(Boolean).join(" "));
+  const frame = fault.frame || {};
+  const readings = [[frame.rpm, "rpm"], [frame.speedKmh, "km/h"], [frame.coolantC, "°C coolant"]]
+    .filter(([value]) => Number.isFinite(value)).map(([value, unit]) => value + " " + unit);
+  const prompt = [
+    "Help me understand a vehicle diagnostic fault I scanned.",
+    vehicle && "Vehicle: " + vehicle,
+    "Code: " + code,
+    system && "System: " + system,
+    fault.ecu && "Reporting controller: " + fault.ecu,
+    fault.statuses.length && "Status: " + fault.statuses.join(", "),
+    readings.length && "Freeze-frame readings: " + readings.join(", "),
+    "Explain what the vehicle actually reported, plausible causes and the next check that would distinguish them. Cite sources that match this vehicle and code. Give a repair estimate only if the repair and market are supported. Say what is unknown."
+  ].filter(Boolean).join("\n");
+  return { url: query.href, prompt };
+}
+
+function lookupActions(fault, profile, system) {
+  const lookup = faultLookup(fault, profile, system);
+  const box = element("div", "", "fault-lookup");
+  const copy = element("button", "Copy for Gemini", "action-link");
+  copy.type = "button";
+  const feedback = element("div", "", "small");
+  feedback.setAttribute("role", "status");
+  box.append(link("Search Google ↗", lookup.url), copy, feedback);
+  copy.addEventListener("click", async () => {
+    feedback.replaceChildren();
+    copy.disabled = true;
+    try {
+      await navigator.clipboard.writeText(lookup.prompt);
+      feedback.append("Copied. ");
+    } catch {
+      const field = element("textarea");
+      field.readOnly = true;
+      field.value = lookup.prompt;
+      field.setAttribute("aria-label", "Fault details to copy");
+      feedback.append("Copy these details. ", field);
+      field.focus();
+      field.select();
+    } finally { copy.disabled = false; }
+    feedback.append(link("Open Gemini ↗", "https://gemini.google.com/app"), " and paste.");
+  });
+  return box;
+}
+
 export function faultCard(fault, profile, online) {
   const card = element("article", "", "alert fault-card");
   const ref = fault.event && fault.event.format !== 0 ? null : reference(fault.code);
@@ -111,7 +161,8 @@ export function faultCard(fault, profile, online) {
       coolantC != null && coolantC + " °C coolant"].filter(Boolean);
     if (readings.length) card.append(element("p", "When this code was stored · " + readings.join(" · "), "small"));
   }
-  if (online.dataset.research === "available") card.append(researchForm(fault, profile, online));
+  card.append(lookupActions(fault, profile, system));
+  if (online?.dataset.research === "available") card.append(researchForm(fault, profile, online));
   if (details.childElementCount > 1) card.append(details);
   return card;
 }

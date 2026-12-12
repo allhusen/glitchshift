@@ -98,6 +98,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 32rem; overflo
 .costs dd { margin: 0; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums }
 .research-result h4 { margin-top: 12px }
 .research-result a, .evidence { font-size: 13px }
+.fault-lookup { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 16px; margin-top: 10px; font-size: 14px }
+.fault-lookup > div:not(:empty) { flex-basis: 100% }
+.fault-lookup textarea { display: block; width: 100%; margin: 6px 0 }
 .inline-research { margin: 10px 0 0 }
 .inline-research fieldset { margin: 6px 0 10px; padding: 9px; border: 1px solid var(--line) }
 .inline-research legend { font-size: 14px }

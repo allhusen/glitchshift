@@ -36,6 +36,7 @@ export function createServer(wifiReader = scanWifi) {
       }
       if (req.method === "GET" && req.url === "/api/config") return json(200, {
         wifiBridge: true,
+        localResearch: Boolean(process.env.GLITCHSHIFT_MODEL || process.env.OLLAMA_API_KEY),
         webSearch: Boolean(process.env.OLLAMA_API_KEY), model: localModel(process.env)
       });
       if (req.method !== "POST" || !["/api/research", "/api/wifi-scan", "/api/wifi-record"].includes(req.url)) return json(404, { error: "Unknown route" });
