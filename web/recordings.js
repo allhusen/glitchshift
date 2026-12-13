@@ -8,7 +8,7 @@ function openDB() {
       req.result.createObjectStore("samples", { keyPath:["id","index"] });
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onerror = () => { database = undefined; reject(req.error); };
   });
   return database;
 }
@@ -21,6 +21,22 @@ async function query(name, request) {
   });
 }
 export const listSessions = car => query("sessions", s => s.index("car").getAll(car));
+export async function deleteRecordings(car) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(["sessions", "samples"], "readwrite");
+    tx.oncomplete = resolve;
+    tx.onabort = () => reject(tx.error || Error("Could not delete this vehicle’s recordings."));
+    const sessions = tx.objectStore("sessions"), samples = tx.objectStore("samples");
+    const ids = sessions.index("car").getAllKeys(car);
+    ids.onsuccess = () => {
+      for (const id of ids.result) {
+        samples.delete(IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]));
+        sessions.delete(id);
+      }
+    };
+  });
+}
 export async function loadSamples(id) {
   const rows = await query("samples", s => s.getAll(IDBKeyRange.bound([id,0],[id,Number.MAX_SAFE_INTEGER])));
   return rows.map(row => row.sample);

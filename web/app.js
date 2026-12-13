@@ -9,6 +9,7 @@ import { hexId } from "./frames.js";
 import { lookupVin, validVehicle } from "./vin.js";
 import { recordingSession, showRecordings } from "./recorder-view.js";
 import { faultCard } from "./fault-card.js";
+import { deleteVehicle, withVehicleHistory } from "./garage.js";
 import { carForScan, dateKey, hasScannedVin, initialCar, isPropulsionReport, loadCar, newCar, scanFaults, scanForExport, serviceReading, serviceSummary, statusSummary, storeCar, vehicleKey } from "./garage.js";
 
 const $ = id => document.getElementById(id);
@@ -19,6 +20,7 @@ const modeKey = "glitchshift-odb.reader-mode";
 let owner = newCar(), exampleCar = null, demo = false, busy = false;
 let localBridge = false, recordingControl, currentRecording;
 let exitDemoOnStop = false;
+let removedVehicleVin;
 let chooseUsbOnScan = false;
 const active = () => demo ? exampleCar : owner;
 function node(tag, value, cls) {
@@ -78,7 +80,7 @@ function showProfileCoverage() {
 $("reference-vehicles").addEventListener("toggle", showProfileCoverage);
 $("coverage-filter").addEventListener("input", showProfileCoverage);
 function saveOwner() {
-  if (demo) return;
+  if (demo || (removedVehicleVin && removedVehicleVin === owner.vin)) return;
   try { storeCar(storage, owner); }
   catch {
     $("storage-note").hidden = false;
@@ -274,6 +276,12 @@ function render() {
 }
 function lockScan(locked) {
   busy = locked;
+  if (!locked && removedVehicleVin) {
+    const wasRemoved = removedVehicleVin === owner.vin && !loadCar(storage, vehicleKey(owner), null);
+    removedVehicleVin = undefined;
+    if (wasRemoved) location.reload();
+  }
+  $("delete-vehicle").disabled = locked;
   for (const id of ["connect", "pair", "demo", "back", "reader-mode", "choose-ble", "record-start", "record-pair", "retry-vin"]) $(id).disabled = locked;
   for (const id of ["profile-form", "alert-form", "service-form"]) {
     for (const field of $(id).elements) field.disabled = locked;
@@ -423,7 +431,11 @@ async function runScan(pair = false, chooseBle = false) {
   const ble = !pair && ($("reader-mode").value === "ble" || chooseBle);
   const progress = message => { $("scan-note").textContent = message; };
   progress("Looking for your adapter…");
-  async function showAndRecord(report, connection, link) {
+  function showAndRecord(report, connection, link) {
+    return withVehicleHistory(report.identity?.vin, "shared", () => finishScan(report, connection, link));
+  }
+  async function finishScan(report, connection, link) {
+    removedVehicleVin = undefined;
     if (connection === "usb") chooseUsbOnScan = false;
     owner = carForScan(storage, owner, report.identity);
     owner.report = { ...report, source: "vehicle", connection };
@@ -542,6 +554,30 @@ $("profile-form").addEventListener("submit", e => {
   $("scan-note").textContent = "";
   $("pair").hidden = true;
   saveOwner(); render();
+});
+$("delete-vehicle").addEventListener("click", async () => {
+  if (busy || demo || !hasScannedVin(owner)) return;
+  const { vin, profile } = owner;
+  const name = [profile.year, profile.make, profile.model].filter(Boolean).join(" ");
+  const label = [name, "VIN " + vin].filter(Boolean).join(" · ");
+  if (!window.confirm("Delete " + label + " from this browser?\n\nThis permanently removes its saved scans, warnings, service readings, inspections and recordings.")) return;
+  lockScan(true);
+  try {
+    await withVehicleHistory(vin, "exclusive", () => deleteVehicle(storage, vin));
+    // Release in-memory scan reports, photos and recording samples as well.
+    location.reload();
+  } catch (error) {
+    $("storage-note").hidden = false;
+    $("storage-note").textContent = "Could not finish deleting the vehicle. " + error.message;
+    lockScan(false);
+  }
+});
+window.addEventListener("storage", event => {
+  if (event.storageArea === storage && event.newValue === null && owner.vin &&
+      event.key === "glitchshift-odb.garage.vin." + owner.vin) {
+    if (busy) removedVehicleVin = owner.vin;
+    else location.reload();
+  }
 });
 $("save").addEventListener("click", () => {
   const report = active().report;

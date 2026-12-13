@@ -1,5 +1,6 @@
 import { addControllerFaults } from "./controllers.js";
 import { isVin, validVehicle } from "./vin.js";
+import { deleteRecordings } from "./recordings.js";
 
 const prefix = "glitchshift-odb.garage.";
 function saved(storage, key) {
@@ -61,6 +62,32 @@ export function storeCar(storage, car) {
 
 export function dateKey(date = new Date()) {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+}
+
+// A second tab may still be recording for the VIN being removed.
+export function withVehicleHistory(vin, mode, operation, locks = globalThis.navigator?.locks) {
+  if (!isVin(vin) || !locks) return operation();
+  return locks.request(prefix + "vin." + vin, { mode, ifAvailable: true }, lock => {
+    if (!lock) throw Error("This vehicle is in use in another tab. Finish there and try again.");
+    return operation();
+  });
+}
+
+export async function deleteVehicle(storage, vin, removeRecordings = deleteRecordings) {
+  if (!isVin(vin)) throw Error("A scanned VIN is required.");
+  const key = "vin." + vin;
+  const recordKey = prefix + key;
+  const related = ["scan-history", "inspection"].map(kind => "glitchshift-odb." + kind + ".vehicle/" + vin + "/");
+  const keys = [];
+  for (let i = 0; i < storage.length; i++) {
+    const candidate = storage.key(i);
+    if (related.some(start => candidate?.startsWith(start))) keys.push(candidate);
+  }
+  // Keep the profile available for a retry if its recordings cannot be removed.
+  await removeRecordings("car/" + key);
+  for (const item of keys) storage.removeItem(item);
+  if (saved(storage, "selected") === key) storage.removeItem(prefix + "selected");
+  storage.removeItem(recordKey);
 }
 const dayMs = 86400000;
 function calendarDay(key) {
