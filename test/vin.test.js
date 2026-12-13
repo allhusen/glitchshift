@@ -24,7 +24,7 @@ function reader(reply, calls = []) {
 }
 function localStorageMock() {
   const entries = new Map();
-  return { setItem:(k,v) => entries.set(k,v), getItem:k => entries.get(k) ?? null };
+  return { entries, setItem:(k,v) => entries.set(k,v), getItem:k => entries.get(k) ?? null };
 }
 
 test("11-bit, 29-bit and legacy ECUs return the same complete Mode 09 VIN", () => {
@@ -88,6 +88,35 @@ test("offline, unreadable or conflicting VINs retain fault results and keep the 
   }
 });
 
+test("only a vehicle scan with a matching VIN can create or restore a garage profile", () => {
+  const baseline = newCar(fixtureVehicle);
+  const identity = {state:"decoded", vin, vehicle:fixtureVehicle};
+  const scanned = {source:"vehicle", connection:"usb", identity};
+  for (const car of [
+    newCar(), baseline, {...baseline, vin}, {...baseline, report:scanned},
+    {...baseline, vin, report:{...scanned, source:"demo", connection:"demo"}},
+    {...baseline, vin, report:{...scanned, connection:"demo"}},
+    {...baseline, vin:secondVin, report:scanned},
+    {...baseline, vin, report:{...scanned, identity:{state:"conflict"}}},
+    {...baseline, vin, report:{...scanned, identity:{state:"unavailable", vin}}}
+  ]) {
+    const store = localStorageMock();
+    storeCar(store, car);
+    assert.equal(store.entries.size, 0);
+    const key = vehicleKey(car);
+    store.setItem("glitchshift-odb.garage.selected", key);
+    store.setItem("glitchshift-odb.garage." + key, JSON.stringify(car));
+    assert.deepEqual(initialCar(store), newCar());
+    assert.equal(store.entries.size, 2);
+  }
+  for (const connection of ["usb", "wifi", "ble"]) {
+    const store = localStorageMock();
+    const car = {...newCar(), vin, report:{...scanned, connection, identity:{state:"read", vin}}};
+    storeCar(store, car);
+    assert.deepEqual(initialCar(store), car);
+  }
+});
+
 test("two VINs with the same model keep separate garage records, recordings keys and offline profiles", () => {
   const store = localStorageMock();
   const id = { state:"decoded",vin,vehicle:fixtureVehicle };
@@ -97,9 +126,10 @@ test("two VINs with the same model keep separate garage records, recordings keys
   const first = carForScan(store,manual,id);
   first.alerts.push("First car only");
   first.profile.region = "Example region";
-  first.report = { identity:id };
+  first.report = { source:"vehicle", connection:"usb", identity:id };
   storeCar(store,first);
   const second = carForScan(store,first,{ ...id,vin:secondVin });
+  second.report = { ...first.report, identity:{ ...id, vin:secondVin } };
   assert.deepEqual(second.alerts,[]);
   assert.equal(second.profile.region,"");
   assert.notEqual(vehicleKey(first),vehicleKey(second));

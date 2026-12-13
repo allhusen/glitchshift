@@ -29,6 +29,8 @@ Open [the local dashboard](http://127.0.0.1:8765/) in desktop Chrome. Connect an
 - Readiness status, the commanded check-engine light, and the latest Mode 06 test values and limits. Results outside the controller's limits appear first. The readings can help diagnose an emissions issue. Official inspections may require additional tests.
 - A timestamped command transcript in **Raw scan data**. Exported reports can contain the full VIN.
 
+Glitchshift creates a saved vehicle profile when a scan reads one consistent VIN. Each VIN has its own entry in this site's browser local storage, including its latest scan, warnings and service readings. The app restores the last selected entry. There is no account or fixed profile count. Capacity depends on the browser's storage quota. Demo scans stay in memory. If a vehicle omits the VIN or its controllers disagree, you can still review and export that scan in the current tab.
+
 ### Transmission and powertrain coverage
 
 On classic 11-bit and 29-bit CAN, **Scan vehicle** asks the responding controllers for their names (Mode 09, InfoType 0A). It reads enhanced fault records from controllers that identify themselves as transmission or powertrain modules. This path works offline and across makes. If a controller omits its name, a matching model, year and active protocol can supply a documented address to try. The report links to the reference vehicle. **Powertrain** profiles identify controllers that returned gearbox data, such as transmission-fluid temperature or shaft speed. Some of these are engine controllers. A gearbox reading alone does not establish that the controller exposes dedicated transmission fault memory. Model and year come from the VIN lookup or a saved profile for the same VIN. Engine, gearbox and market variants can differ. Open **Which systems can I scan? → Vehicle profiles** to search by country, make, model or year. Countries identify each make’s origin.
@@ -46,6 +48,8 @@ On vehicles that use Diagnostics over Internet Protocol (DoIP), individual syste
 ### Vehicle safety
 
 Scan while parked with a compatible diagnostic adapter. Glitchshift requests diagnostic information and configures the reader. The vehicle-command allowlist excludes fault clearing, programming, actuator control and service resets. Updating an interval in the dashboard changes the local record only. Unplug the reader after use to limit draw on the vehicle’s low-voltage battery. Fault clearing and vehicle service-interval resets are planned for a future release. Hardware testing is pending. [Veepeak adapter guidance](https://veepeak.com/products/obdcheck-ble)
+
+For hardware validation, first connect the adapter to a diagnostic bench simulator. Use an independent bus logger to capture startup, scan, automatic recording, stop, unplug and power loss. Compare the traffic with the intended diagnostic requests and transport acknowledgements. Check the bus load, error counters and when transmissions cease. On a parked, compatible test vehicle, compare fault memory and readiness before and after with an independent reader, then measure whether the vehicle returns to sleep and its usual standby current. Record the adapter model and firmware, vehicle platform and protocol with each result.
 
 ## Live recording
 

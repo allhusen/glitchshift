@@ -9,7 +9,7 @@ import { hexId } from "./frames.js";
 import { lookupVin, validVehicle } from "./vin.js";
 import { recordingSession, showRecordings } from "./recorder-view.js";
 import { faultCard } from "./fault-card.js";
-import { carForScan, carKey, dateKey, initialCar, isPropulsionReport, loadCar, newCar, scanFaults, scanForExport, serviceReading, serviceSummary, statusSummary, storeCar, vehicleKey } from "./garage.js";
+import { carForScan, dateKey, hasScannedVin, initialCar, isPropulsionReport, loadCar, newCar, scanFaults, scanForExport, serviceReading, serviceSummary, statusSummary, storeCar, vehicleKey } from "./garage.js";
 
 const $ = id => document.getElementById(id);
 let storage;
@@ -208,7 +208,8 @@ function render() {
   if (identity?.state === "read") label.push("Year, make and model lookup unavailable");
   if (identity?.state === "unavailable") label.push("VIN unavailable");
   if (identity?.state === "conflict") label.push("Controllers reported different VINs");
-  if (!demo && profileName && !identity?.vehicle) label.push("Saved profile · " + profileName);
+  if (!demo && hasScannedVin(car) && profileName && !detected) label.push("Owner-entered details · " + profileName);
+  if (!demo && report && !hasScannedVin(car)) label.push("Export to keep this scan");
   $("profile-label").textContent = label.join(" · ");
   $("profile-label").hidden = !label.length;
   $("retry-vin").hidden = demo || identity?.state !== "read";
@@ -225,10 +226,12 @@ function render() {
   $("record-help").textContent = report ? "Live data records after the scan until you stop or disconnect." :
     "Park, plug in your reader and turn on the ignition. Scanning starts live recording.";
   $("record-start").textContent = demo ? "Record demo data" : "Record without scanning";
-  $("alert-editor").hidden = $("service-editor").hidden = demo;
-  for (const id of ["alert-editor", "service-editor", "profile-editor"]) $(id).open = false;
-  $("profile-editor").hidden = demo;
+  for (const id of ["alert-editor", "service-editor", "profile-editor"]) {
+    $(id).open = false;
+    $(id).hidden = demo || !hasScannedVin(car);
+  }
   for (const [key, value] of Object.entries(p)) $("profile-form").elements[key].value = value;
+  for (const key of ["year", "make", "model"]) $("profile-form").elements[key].readOnly = Boolean(detected);
   showAlerts(car, faults);
   $("readiness").closest("section").hidden = isPropulsionReport(report);
   showReadiness(report);
@@ -332,7 +335,9 @@ async function runRecording(pair = false, connected = null) {
   $("record-stop").disabled = false;
   $("record-mark").disabled = true;
   if (demo) $("back").disabled = false;
-  const profile = active().profile;
+  const recordingCar = connected || demo ? active() : newCar();
+  const profile = recordingCar.profile;
+  if (!connected && !demo) void showRecordings(vehicleKey(recordingCar), false);
   const control = recordingControl = new AbortController();
   const session = currentRecording = recordingSession(profile, demo ? "demo" : "vehicle");
   const ble = !pair && $("reader-mode").value === "ble";
@@ -511,7 +516,7 @@ $("back").addEventListener("click", () => {
 $("alert-form").addEventListener("submit", e => {
   e.preventDefault();
   const warning = e.target.elements.warning.value.trim();
-  if (!warning || demo || busy) return;
+  if (!warning || demo || busy || !hasScannedVin(owner)) return;
   if (!owner.alerts.includes(warning)) owner.alerts.push(warning);
   e.target.reset();
   saveOwner(); render();
@@ -519,7 +524,7 @@ $("alert-form").addEventListener("submit", e => {
 $("service-form").elements.service.addEventListener("change", serviceFields);
 $("service-form").addEventListener("submit", e => {
   e.preventDefault();
-  if (busy || demo) return;
+  if (busy || demo || !hasScannedVin(owner)) return;
   const data = Object.fromEntries(new FormData(e.target));
   try {
     owner.intervals[data.service] = serviceReading(data);
@@ -528,23 +533,16 @@ $("service-form").addEventListener("submit", e => {
 });
 $("profile-form").addEventListener("submit", e => {
   e.preventDefault();
-  if (busy || demo) return;
+  if (busy || demo || !hasScannedVin(owner)) return;
   const p = Object.fromEntries(Array.from(new FormData(e.target), ([k, v]) => [k, v.trim()]));
   p.country = p.country.toUpperCase();
-  if (carKey(p) !== carKey(owner.profile) && owner.profile.model) {
-    saveOwner();
-    owner = loadCar(storage, carKey(p), newCar(p));
-  }
   owner.profile = p;
-  finishProfileChange();
-});
-function finishProfileChange() {
   $("record-pair").hidden = true;
   $("failed-raw").hidden = true;
   $("scan-note").textContent = "";
   $("pair").hidden = true;
   saveOwner(); render();
-}
+});
 $("save").addEventListener("click", () => {
   const report = active().report;
   if (!report) return;

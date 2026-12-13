@@ -84,7 +84,9 @@ test("owner warnings survive empty scans and reload, and stay tied to the select
   const car = newCar({ year: "2020", make: "Example", model: "Hatchback" });
   car.alerts.push("Check engine light");
   assert.equal(car.report, null);
-  car.report = { results: [{ name: "Stored", codes: [], warning: "" }], frames: [] };
+  car.vin = "ZZZTEST10LA000001";
+  car.report = { source: "vehicle", connection: "ble", identity: { state: "read", vin: car.vin },
+    results: [{ name: "Stored", codes: [], warning: "" }], frames: [] };
   assert.match(statusSummary(car), /warning reported/);
   car.alerts = [];
   storeCar(store, car);

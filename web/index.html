@@ -54,7 +54,7 @@
           <pre id="raw-log" tabindex="0" aria-label="Adapter command and response log"></pre>
           <button id="save" class="secondary">Save scan report</button>
         </details>
-        <details id="alert-editor">
+        <details id="alert-editor" hidden>
           <summary>Add warning</summary>
           <form id="alert-form">
             <label>Dashboard message<input name="warning" maxlength="200" required></label>
@@ -66,7 +66,7 @@
         <section class="card service-panel">
           <h2>Next service</h2>
           <div id="services"></div>
-          <details id="service-editor">
+          <details id="service-editor" hidden>
             <summary>Update intervals</summary>
             <form id="service-form">
               <label>Service<select name="service"><option value="oil">Oil change</option><option value="inspection">Inspection</option></select></label>
@@ -114,9 +114,9 @@
     <details id="vehicle-tools" class="tools">
       <summary>Vehicle tools &amp; guides</summary>
       <button id="record-start" class="secondary" disabled>Record without scanning</button>
-      <details id="profile-editor">
+      <details id="profile-editor" hidden>
         <summary>Vehicle details</summary>
-        <p>Scan vehicle reads the VIN. A first lookup sends a partial VIN to NHTSA for the year, make and model.</p>
+        <p>These details are saved for this VIN in this browser.</p>
         <form id="profile-form">
           <div class="fields">
             <label>Year<input name="year" required pattern="[0-9]{4}" maxlength="4"></label>
@@ -131,6 +131,7 @@
       </details>
       <details id="adapter-help">
         <summary>Connect an adapter</summary>
+        <p>The first VIN lookup sends a partial VIN to NHTSA to identify the vehicle.</p>
         <p>For a Veepeak OBDCheck BLE, select <strong>Bluetooth LE</strong> and click <strong>Scan vehicle</strong> in desktop Chrome on your Mac. Choose VEEPEAK when Chrome asks. Your usual Wi-Fi stays connected.</p>
         <button id="choose-ble" class="secondary" hidden>Choose another Bluetooth reader</button>
         <p id="wifi-help">For a Veepeak VP01, use the local edition. Join <strong>WiFi_OBDII</strong> on the computer running Glitchshift and click <strong>Scan vehicle</strong>.</p>

@@ -118,13 +118,14 @@ export async function initialize(link, { scanControllers = false, signal } = {})
     return lines(await link.command(cmd), cmd);
   };
   const ok = async cmd => {
-    if (!(await ask(cmd)).includes("OK")) throw Error("Adapter rejected " + cmd);
+    const reply = await ask(cmd);
+    if (reply.length !== 1 || reply[0] !== "OK") throw Error("Adapter rejected " + cmd);
   };
   const version = (await ask("ATZ")).join(" ").slice(0, 80);
   for (const cmd of ["ATD", "ATE0", "ATL0", "ATS1", "ATH0", "ATSP0"]) await ok(cmd);
   const maps = (await ask("0100")).filter(r => /^41 00(?: [0-9A-F]{2}){4}$/.test(r)).map(r => hexBytes(r.split(" ").slice(2)));
   if (!maps.length && !scanControllers) throw Error("No OBD-II response. Park, switch the ignition on, and check the diagnostic adapter.");
-  const protocol = Number((await ask("ATDPN")).join("").match(/^A?([1-9])$/)?.[1]);
+  const protocol = Number((await ask("ATDPN")).join("\n").match(/^A?([1-9])$/)?.[1]);
   if (!maps.length && !(protocol >= 6 && protocol <= 9)) throw Error("No OBD-II response on an established CAN connection. Check vehicle and adapter compatibility.");
   if (!protocols[protocol]) throw Error("Unsupported OBD protocol");
   if (protocol >= 6) {
@@ -238,8 +239,11 @@ export class SerialLink {
   }
 
   async command(cmd, timeout = cmd === "0100" ? 30000 : 6500) {
-    if (!scanCommands.has(cmd) && !controllerCommand(cmd) && !/^06[0-9A-F]{2}$/.test(cmd)) throw Error("Unsupported adapter command");
+    if (typeof cmd !== "string" || (!scanCommands.has(cmd) && !controllerCommand(cmd) && !/^06[0-9A-F]{2}$/.test(cmd))) throw Error("Unsupported adapter command");
     if (this.failed) throw Error("Adapter disconnected or timed out");
+    if (!this.opened) throw Error("Adapter connection is closed");
+    if (this.pending) throw Error("An adapter command is already in progress");
+    this.pending = true;
     let timer;
     const exchange = async () => {
       await this.writer.write(new TextEncoder().encode(cmd + "\r"));
@@ -260,17 +264,20 @@ export class SerialLink {
     } catch (error) {
       this.failed = true;
       throw error;
-    } finally { clearTimeout(timer); }
+    } finally {
+      clearTimeout(timer);
+      this.pending = false;
+    }
   }
 
   async close() {
     if (!this.opened) return;
+    this.opened = false;
     try { await this.reader?.cancel(); } catch { /* Unplugged */ }
     try { await this.writer?.abort(); } catch { /* Unplugged */ }
     this.reader?.releaseLock();
     this.writer?.releaseLock();
     await this.port.close().catch(() => {});
-    this.opened = false;
   }
 }
 

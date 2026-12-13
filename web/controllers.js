@@ -154,7 +154,7 @@ async function readTarget(link, target, protocol) {
 }
 
 export async function readControllers(link, protocol, vehicle) {
-  if (protocol < 6 || protocol > 9) return { modules: [], reason: "Enhanced controller reads require classic CAN." };
+  if (![6, 7, 8, 9].includes(protocol)) return { modules: [], reason: "Enhanced controller reads require classic CAN." };
   let names = new Map();
   try { names = namedControllers(await link.command("090A"), protocol); }
   catch { /* Some vehicles omit ECU names. A matching vehicle profile may supply a candidate. */ }
@@ -166,8 +166,8 @@ export async function readControllers(link, protocol, vehicle) {
     let customFlow = false, extendedAddress = false;
     for (const target of targets) {
       try {
-        if (extendedAddress && !lines(await link.command("ATCEA"), "ATCEA").includes("OK")) throw Error("Could not restore standard addressing.");
-        if (customFlow && !lines(await link.command("ATFCSM0"), "ATFCSM0").includes("OK")) throw Error("Could not restore automatic flow control.");
+        if (extendedAddress && lines(await link.command("ATCEA"), "ATCEA").join("\n") !== "OK") throw Error("Could not restore standard addressing.");
+        if (customFlow && lines(await link.command("ATFCSM0"), "ATFCSM0").join("\n") !== "OK") throw Error("Could not restore automatic flow control.");
         customFlow = Boolean(target.request);
         extendedAddress = Boolean(target.txAddress);
         modules.push(await readTarget(link, target, protocol));

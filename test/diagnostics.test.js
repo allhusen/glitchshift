@@ -69,6 +69,67 @@ test("USB serial entry point handles fragmented prompts and closes its stream lo
   assert.ok(!cmds.includes("04"));
 });
 
+test("a mixed adapter setup response stops the scan before any vehicle queries", async () => {
+  const commands = [];
+  const reader = { async command(cmd) {
+    commands.push(cmd);
+    return cmd === "ATSP0" ? "ERROR\rOK" : demoLink.command(cmd);
+  } };
+  await assert.rejects(scan(reader), /Adapter rejected ATSP0/);
+  assert.equal(commands.at(-1), "ATSP0");
+  assert.ok(commands.every(cmd => cmd.startsWith("AT")));
+});
+
+function silentPort() {
+  const writes = [];
+  let incoming;
+  const port = {
+    readable: new ReadableStream({ start(controller) { incoming = controller; } }),
+    writable: new WritableStream({ write(bytes) { writes.push(new TextDecoder().decode(bytes)); } }),
+    async open() {}, async close() {}
+  };
+  return { link: new SerialLink(port), writes, reply: text => incoming.enqueue(new TextEncoder().encode(text)) };
+}
+
+test("fragmentary protocol identifiers do not select a vehicle protocol", async () => {
+  const commands = [];
+  const reader = { async command(cmd) {
+    commands.push(cmd);
+    return cmd === "ATDPN" ? "A\r6" : demoLink.command(cmd);
+  } };
+  await assert.rejects(scan(reader), /Unsupported OBD protocol/);
+  assert.equal(commands.at(-1), "ATDPN");
+});
+
+test("only one query can reach an open reader at a time, including during close", async () => {
+  const { link, writes, reply } = silentPort();
+  await assert.rejects(link.command("ATI"), /closed/);
+  await link.open();
+  for (const input of [["0600"], 600, "0600 ", null]) {
+    await assert.rejects(link.command(input), /Unsupported/);
+  }
+  const first = link.command("ATI");
+  await assert.rejects(link.command("0100"), /already in progress/);
+  reply("ELM327\r>");
+  assert.equal(await first, "ELM327\r");
+  const next = link.command("010C");
+  const interrupted = assert.rejects(next, /disconnected/);
+  const closing = link.close();
+  await assert.rejects(link.command("010D"), /closed|disconnected/);
+  await Promise.all([interrupted, closing]);
+  assert.deepEqual(writes, ["ATI\r", "010C\r"]);
+});
+
+test("late replies after timeout cannot trigger another adapter write", async () => {
+  const { link, writes, reply } = silentPort();
+  await link.open();
+  await assert.rejects(link.command("ATI", 10), /stopped responding/);
+  reply("ELM327\r>");
+  await assert.rejects(link.command("0100"), /disconnected or timed out/);
+  await link.close();
+  assert.deepEqual(writes, ["ATI\r"]);
+});
+
 const vehicle = { year: "2020", make: "Example", model: "Hatchback", country: "US", region: "", engine: "" };
 const input = { code: "P0301", status: "Stored", vehicle };
 

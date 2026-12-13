@@ -20,11 +20,14 @@ export function vehicleKey(car) {
   return isVin(car.vin) ? "vin." + car.vin : carKey(car.profile);
 }
 
+export function hasScannedVin(car) {
+  const report = car?.report;
+  return report?.source === "vehicle" && ["usb", "ble", "wifi"].includes(report.connection) &&
+    ["read", "decoded"].includes(report.identity?.state) && isVin(car.vin) && report.identity.vin === car.vin;
+}
+
 export function carForScan(storage, current, identity) {
-  if (!isVin(identity?.vin)) {
-    if (!current.vin && identity?.state !== "conflict") return current;
-    return loadCar(storage, carKey({}), newCar());
-  }
+  if (!isVin(identity?.vin) || !["read", "decoded"].includes(identity.state)) return newCar();
   const car = current.vin === identity.vin ? current :
     loadCar(storage, "vin." + identity.vin, { ...newCar(), vin: identity.vin });
   if (validVehicle(identity.vehicle)) {
@@ -37,7 +40,7 @@ export function carForScan(storage, current, identity) {
 export function loadCar(storage, key, fallback) {
   try {
     const data = JSON.parse(saved(storage, key));
-    if (data?.profile && vehicleKey(data) === key && Array.isArray(data.alerts) && data.intervals) return data;
+    if (hasScannedVin(data) && vehicleKey(data) === key && data.profile && Array.isArray(data.alerts) && data.intervals) return data;
   } catch { /* An unavailable store still allows a scan in this tab. */ }
   return fallback;
 }
@@ -46,10 +49,11 @@ export function initialCar(storage) {
   const fallback = newCar();
   let selected;
   try { selected = saved(storage, "selected"); } catch { /* Start without a saved profile. */ }
-  return loadCar(storage, selected || carKey(fallback.profile), fallback);
+  return selected ? loadCar(storage, selected, fallback) : fallback;
 }
 
 export function storeCar(storage, car) {
+  if (!hasScannedVin(car)) return;
   const key = vehicleKey(car);
   storage.setItem(prefix + key, JSON.stringify(car));
   storage.setItem(prefix + "selected", key);

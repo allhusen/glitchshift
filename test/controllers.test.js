@@ -23,6 +23,24 @@ function reader(replies = {}) {
 }
 const known = { year: "2019", make: "Toyota", model: "Camry", country: "US", engine: "", region: "" };
 
+test("an unknown protocol produces no enhanced adapter traffic", async () => {
+  for (const protocol of [undefined, null, NaN, 6.5, "6", 10]) {
+    const link = reader();
+    assert.deepEqual((await readControllers(link, protocol, known)).modules, []);
+    assert.deepEqual(link.commands, []);
+  }
+});
+
+test("an ambiguous 29-bit setup acknowledgement stops before a targeted vehicle read", async () => {
+  const ecu = "18DAF11D";
+  for (const setup of ["ATCP18", "ATSHDA1DF1", "ATCRA18DAF11D"]) {
+    const link = reader({ "090A":ecuName(ecu, "TCM"), [setup]:"ERROR\rOK" });
+    assert.equal((await readControllers(link, 7)).modules[0].state, "unavailable");
+    assert.deepEqual(link.commands.filter(c => !c.startsWith("AT")), ["090A"]);
+    assert.deepEqual(link.commands.slice(-2), [setup, "ATD"]);
+  }
+});
+
 test("live ECU names select multiple physical addresses on an unlisted vehicle without VIN", async () => {
   const names = [ecuName("7EB", "PCM1"), ecuName("7EA", "TCM2"), ecuName("7E9", "ECM")].join("\r");
   const link = reader({ "090A": names,
