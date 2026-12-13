@@ -437,6 +437,7 @@ async function runScan(pair = false, chooseBle = false) {
   async function finishScan(report, connection, link) {
     removedVehicleVin = undefined;
     if (connection === "usb") chooseUsbOnScan = false;
+    if (owner.vin !== report.identity?.vin) $("alert-form").reset();
     owner = carForScan(storage, owner, report.identity);
     owner.report = { ...report, source: "vehicle", connection };
     saveOwner();
